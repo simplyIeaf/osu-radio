@@ -42,6 +42,9 @@ import com.leaf.osuradio.data.ModSettings
 import com.leaf.osuradio.data.RepeatMode
 import com.leaf.osuradio.data.Song
 import com.leaf.osuradio.data.SongMod
+import com.leaf.osuradio.discord.DiscordRichPresence
+import com.leaf.osuradio.discord.DiscordTokenStore
+import com.leaf.osuradio.discord.PresenceTrack
 import com.leaf.osuradio.utils.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +75,8 @@ class MusicService : MediaLibraryService() {
 
     // ── Headphone reconnect tracking ───────────────────────────────────────────
     private var wasPlayingBeforeUnplug = false
+
+    private var richPresence: DiscordRichPresence? = null
 
     // ── Songs catalogue for Android Auto browsing ──────────────────────────────
     var allSongs: List<Song> = emptyList()
@@ -119,6 +124,21 @@ class MusicService : MediaLibraryService() {
     // ── Player listener ───────────────────────────────────────────────────────
 
     private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_PLAYBACK_PARAMETERS_CHANGED
+                )
+            ) {
+                updateRichPresence()
+            }
+        }
+
         /**
          * Audio session ID changes after the audio renderer is initialized.
          * Create / recreate audio effects here to bind them to the correct session.
@@ -242,6 +262,14 @@ class MusicService : MediaLibraryService() {
                 .build()
             player.addListener(playerListener)
 
+            richPresence = DiscordRichPresence(this, scope)
+            DiscordTokenStore.refresh(this)
+            scope.launch {
+                DiscordTokenStore.connected.collect { connected ->
+                    if (connected) updateRichPresence() else richPresence?.shutdown()
+                }
+            }
+
             val activityIntent = Intent(this, MainActivity::class.java)
             sessionActivityPendingIntent = PendingIntent.getActivity(
                 this, 0, activityIntent,
@@ -271,6 +299,34 @@ class MusicService : MediaLibraryService() {
                 player.release()
             }
         }
+    }
+
+    private fun updateRichPresence() {
+        val presence = richPresence ?: return
+        if (!DiscordTokenStore.connected.value) return
+        val item = player.currentMediaItem
+        val path = item?.localConfiguration?.uri?.path
+        val active = player.playWhenReady &&
+            player.playbackState != Player.STATE_IDLE &&
+            player.playbackState != Player.STATE_ENDED &&
+            player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        val folder = path?.let { File(it).parentFile }
+        if (!active || item == null || folder == null) {
+            presence.update(null)
+            return
+        }
+        val speed = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
+        val start = System.currentTimeMillis() - (player.currentPosition / speed).toLong()
+        val duration = player.duration
+        presence.update(
+            PresenceTrack(
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                startMs = start,
+                endMs = if (duration != C.TIME_UNSET && duration > 0L) start + (duration / speed).toLong() else null,
+                folder = folder
+            )
+        )
     }
 
     // ── onBind: return session binder for media controllers, local binder otherwise ──
@@ -513,6 +569,8 @@ class MusicService : MediaLibraryService() {
 
     override fun onDestroy() {
         stopForeground(STOP_FOREGROUND_REMOVE)
+        richPresence?.shutdown()
+        richPresence = null
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(headsetReceiver) } catch (_: Exception) {}
         equalizer?.release()

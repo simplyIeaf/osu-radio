@@ -64,6 +64,7 @@ object SongScanner {
         } catch (e: Exception) {
             Logger.error(TAG, "Error scanning songs", e)
         }
+        DurationCache.save(context)
         return songs
     }
 
@@ -101,7 +102,7 @@ object SongScanner {
             destImagePath = destImage.absolutePath
         }
 
-        val duration = getAudioDuration(destAudio)
+        val duration = DurationCache.get(context, destAudio, ::getAudioDuration)
 
         return Song(
             id = UUID.nameUUIDFromBytes(folder.name.toByteArray()).toString(),
@@ -147,7 +148,7 @@ object SongScanner {
             val folders = songsDir.listFiles()?.filter { it.isDirectory } ?: emptyList()
             for (folder in folders) {
                 try {
-                    val song = loadSongFromOutputFolder(folder)
+                    val song = loadSongFromOutputFolder(folder, context)
                     if (song != null) songs.add(song)
                 } catch (e: Exception) {
                     Logger.error(TAG, "Error loading song from ${folder.name}", e)
@@ -156,10 +157,11 @@ object SongScanner {
         } catch (e: Exception) {
             Logger.error(TAG, "Error loading scanned songs", e)
         }
+        DurationCache.save(context)
         return songs
     }
 
-    private fun loadSongFromOutputFolder(folder: File): Song? {
+    private fun loadSongFromOutputFolder(folder: File, context: Context): Song? {
         val audioFile = folder.listFiles()?.filter { file ->
             (file.extension.lowercase() == "mp3" || file.extension.lowercase() == "ogg") &&
                     !EXCLUDED_PREFIXES.any { file.name.lowercase().startsWith(it) }
@@ -171,7 +173,7 @@ object SongScanner {
         }?.maxByOrNull { it.length() }
 
         val (artist, title) = parseFolderName(folder.name)
-        val duration = getAudioDuration(audioFile)
+        val duration = DurationCache.get(context, audioFile, ::getAudioDuration)
 
         return Song(
             id = UUID.nameUUIDFromBytes(folder.name.toByteArray()).toString(),

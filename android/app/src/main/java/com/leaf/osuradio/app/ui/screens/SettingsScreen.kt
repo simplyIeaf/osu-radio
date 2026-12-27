@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +59,7 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,18 +80,22 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.leaf.osuradio.BuildConfig
+import com.leaf.osuradio.DiscordLoginActivity
+import com.leaf.osuradio.R
 import com.leaf.osuradio.data.AnimationStyle
 import com.leaf.osuradio.data.AppFont
 import com.leaf.osuradio.data.AppFontSize
 import com.leaf.osuradio.data.AudioTransition
 import com.leaf.osuradio.data.EqPreset
 import com.leaf.osuradio.data.ThemeColors
+import com.leaf.osuradio.discord.DiscordTokenStore
 import com.leaf.osuradio.ui.components.ScreenHeader
 import com.leaf.osuradio.ui.theme.toFontFamily
 import com.leaf.osuradio.viewmodel.MainViewModel
@@ -111,7 +117,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val tabs = listOf(
         SettingsTabSpec("General", Icons.Filled.Settings),
         SettingsTabSpec("Audio", Icons.Filled.Equalizer),
-        SettingsTabSpec("Synchronization", Icons.Filled.Sync),
+        SettingsTabSpec("Advanced", Icons.Filled.Tune),
         SettingsTabSpec("About", Icons.Filled.Info)
     )
 
@@ -181,7 +187,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 when (tab) {
                     0 -> GeneralSettingsTab(viewModel)
                     1 -> AudioSettingsTab(viewModel)
-                    2 -> SynchronizationSettingsTab(viewModel)
+                    2 -> AdvancedSettingsTab(viewModel)
                     3 -> AboutTab()
                 }
             }
@@ -468,9 +474,11 @@ private fun AudioSettingsTab(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun SynchronizationSettingsTab(viewModel: MainViewModel) {
+private fun AdvancedSettingsTab(viewModel: MainViewModel) {
     val context = LocalContext.current
     val isSyncing = viewModel.isSyncing.collectAsState()
+    val discordConnected = DiscordTokenStore.connected.collectAsState()
+    LaunchedEffect(Unit) { DiscordTokenStore.refresh(context) }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -490,6 +498,31 @@ private fun SynchronizationSettingsTab(viewModel: MainViewModel) {
                     )
                     Text(
                         text = if (isSyncing.value) "Syncing..." else "osu!droid",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+        item {
+            SettingsCard(title = "Discord Rich Presence") {
+                Button(
+                    onClick = {
+                        if (discordConnected.value) {
+                            DiscordTokenStore.clear(context)
+                        } else {
+                            context.startActivity(Intent(context, DiscordLoginActivity::class.java))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_discord),
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp).size(24.dp)
+                    )
+                    Text(
+                        text = if (discordConnected.value) "Log out" else "Connect",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )

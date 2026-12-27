@@ -212,6 +212,7 @@ fun PlayerScreen(
                             ) { imagePath ->
                                 if (imagePath != null) {
                                     OsuImage(
+                                        targetSize = 1080,
                                         model = imagePath,
                                         contentDescription = "Album art",
                                         contentScale = ContentScale.Crop,

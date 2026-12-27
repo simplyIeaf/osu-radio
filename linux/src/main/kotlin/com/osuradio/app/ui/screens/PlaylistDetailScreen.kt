@@ -221,6 +221,7 @@ internal fun PlaylistDetailPane(
                 val cover = songs.firstOrNull { it.imagePath != null }?.imagePath
                 if (cover != null) {
                     OsuImage(
+                        targetSize = 768,
                         model = cover,
                         contentDescription = "Playlist cover",
                         contentScale = ContentScale.Crop,

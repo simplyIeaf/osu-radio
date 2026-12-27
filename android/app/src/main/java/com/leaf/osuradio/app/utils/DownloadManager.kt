@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
+import com.leaf.osuradio.discord.DiscordArtwork
 import com.leaf.osuradio.data.NerinyanBeatmapSet
 import com.leaf.osuradio.data.Song
 import com.leaf.osuradio.network.NerinyanApi
@@ -131,6 +132,7 @@ class DownloadManager(
                 tempFile.delete()
                 notificationManager.cancel(notificationId)
                 if (song != null) {
+                    runCatching { File(song.folderPath, DiscordArtwork.MARKER).writeText(beatmapsetId.toString()) }
                     updateStatus(beatmapsetId, DownloadStatus.COMPLETED, 100)
                     refreshQueuedIds()
                     try {

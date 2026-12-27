@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) handleIncomingIntent(intent)
 
         setContent {
             val settings = viewModel.settings.collectAsState()
@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        viewModel.bindMusicService(this)
+        viewModel.bindMusicService()
         permissionLauncher.launch(permissions)
     }
 
@@ -183,11 +183,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
-    }
-
-    override fun onDestroy() {
-        viewModel.unbindMusicService(this)
-        super.onDestroy()
     }
 }
 

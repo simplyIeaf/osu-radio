@@ -22,6 +22,7 @@ android {
         versionName = versionProps["VERSION_NAME"].toString()
 
         buildConfigField("String", "APP_VERSION", "\"${versionProps["APP_VERSION"]}\"")
+        buildConfigField("String", "DISCORD_APP_ID", "\"${versionProps["DISCORD_APP_ID"] ?: ""}\"")
     }
 
     signingConfigs {

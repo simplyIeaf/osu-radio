@@ -199,8 +199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         persistPlaybackState()
-        musicService?.getPlayer()?.removeListener(playbackListener)
-        positionUpdaterJob?.cancel()
+        unbindMusicService()
         sleepTimerJob?.cancel()
         downloadManager.release()
         super.onCleared()
@@ -208,16 +207,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Service binding ───────────────────────────────────────────────────────
 
-    fun bindMusicService(context: Context) {
+    fun bindMusicService() {
+        val context = getApplication<Application>()
         val intent = Intent(context, MusicService::class.java)
-        context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         context.startService(intent)
+        if (!serviceBound) {
+            serviceBound = context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+        }
     }
 
-    fun unbindMusicService(context: Context) {
+    private fun unbindMusicService() {
         if (serviceBound) {
             musicService?.getPlayer()?.removeListener(playbackListener)
-            context.unbindService(serviceConnection)
+            getApplication<Application>().unbindService(serviceConnection)
             serviceBound = false
         }
         positionUpdaterJob?.cancel()

@@ -6,22 +6,24 @@ on:
 jobs:
   build-linux:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '21'
-          distribution: 'temurin'
+          distribution: temurin
 
       - name: Grant execute permission for gradlew
         run: chmod +x linux/gradlew
 
       - name: Cache Gradle packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -30,47 +32,53 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Install packaging tools and FUSE
+      - name: Install packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils xz-utils
+          sudo apt-get install -y binutils xz-utils curl
           sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64 || true
 
       - name: Download appimagetool
         run: |
           sudo mkdir -p /opt/appimage
-          sudo curl -L -o /opt/appimage/appimagetool \
+          sudo curl -fL -o /opt/appimage/appimagetool \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           sudo chmod +x /opt/appimage/appimagetool
 
       - name: Read version info
         id: version
         run: |
-          VERSION_NAME=$(grep VERSION_NAME linux/version.properties | cut -d'=' -f2)
-          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          VERSION_NAME=$(grep '^VERSION_NAME=' linux/version.properties | cut -d'=' -f2-)
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Build Linux distribution
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: cd linux && ./gradlew packageDistributionForCurrentOS --no-daemon --stacktrace
+        run: |
+          cd linux
+          ./gradlew packageDistributionForCurrentOS --no-daemon --stacktrace
 
-      - name: Package AppImage
+      - name: Package .AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           set -euxo pipefail
+
           APP_NAME=osu-radio
-          VERSION=${{ steps.version.outputs.version_name }}
+          VERSION="${{ steps.version.outputs.version_name }}"
+
           mkdir -p out
 
           REAL_APPIMAGE=$(find linux/build -name "*.AppImage" -type f | head -1 || true)
+
           if [ -n "$REAL_APPIMAGE" ]; then
             cp "$REAL_APPIMAGE" "out/$APP_NAME-$VERSION.AppImage"
-            ls -la out/
+            ls -lah out/
             exit 0
           fi
 
           APP_DIR="linux/build/compose/binaries/main/app/$APP_NAME"
+
           if [ ! -d "$APP_DIR" ]; then
             echo "::error::jpackage app-image not found at $APP_DIR" >&2
             exit 1
@@ -78,6 +86,7 @@ jobs:
 
           rm -rf "$APP_NAME.AppDir"
           mkdir -p "$APP_NAME.AppDir/usr"
+
           cp -a "$APP_DIR/." "$APP_NAME.AppDir/usr/"
 
           cat > "$APP_NAME.AppDir/$APP_NAME.desktop" <<EOF
@@ -93,23 +102,62 @@ jobs:
           cat > "$APP_NAME.AppDir/AppRun" <<'EOF'
           #!/bin/sh
           SELF_DIR=$(dirname "$(readlink -f "$0")")
+
           export APPDIR="$SELF_DIR"
           export PATH="$SELF_DIR/usr/bin:$PATH"
-          export LD_LIBRARY_PATH="$SELF_DIR/usr/lib:$LD_LIBRARY_PATH"
+          export LD_LIBRARY_PATH="$SELF_DIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
           exec "$SELF_DIR/usr/bin/osu-radio" "$@"
           EOF
-          chmod +x "$APP_NAME.AppDir/AppRun" "$APP_NAME.AppDir/usr/bin/osu-radio"
+
+          chmod +x "$APP_NAME.AppDir/AppRun"
+          chmod +x "$APP_NAME.AppDir/usr/bin/osu-radio"
 
           ICON=$(find "$APP_NAME.AppDir" -maxdepth 4 -name "$APP_NAME.png" | head -1 || true)
+
           if [ -z "$ICON" ]; then
             ICON="linux/src/main/resources/ic_launcher.png"
           fi
+
           cp "$ICON" "$APP_NAME.AppDir/$APP_NAME.png"
 
-          /opt/appimage/appimagetool -n "$APP_NAME.AppDir" "out/$APP_NAME-$VERSION.AppImage"
-          ls -la out/
+          /opt/appimage/appimagetool -n \
+            "$APP_NAME.AppDir" \
+            "out/$APP_NAME-$VERSION.AppImage"
 
-      - name: Upload AppImage artifact
+          ls -lah out/
+
+      - name: Upload .AppImage to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ steps.version.outputs.version_name }}
+        run: |
+          DRAFTS=$(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --limit 100 \
+            --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft)]')
+
+          TAG=$(jq -r \
+            --arg version "$APP_VERSION" \
+            'map(select(.tagName == $version or .tagName == ("v" + $version))) + . | .[0].tagName // empty' \
+            <<< "$DRAFTS")
+
+          if [ -z "$TAG" ]; then
+            echo "No draft release found, skipping AppImage upload."
+            exit 0
+          fi
+
+          echo "Uploading .AppImage to draft release: $TAG"
+
+          gh release upload "$TAG" \
+            "out/osu-radio-${APP_VERSION}.AppImage" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+
+          echo "AppImage successfully uploaded to draft release."
+
+      - name: Upload .AppImage artifact
         uses: actions/upload-artifact@v7
         with:
           path: out/osu-radio-${{ steps.version.outputs.version_name }}.AppImage
@@ -120,3 +168,4 @@ jobs:
         run: |
           echo "### Linux build complete" >> "$GITHUB_STEP_SUMMARY"
           echo "- **AppImage**: \`out/osu-radio-${{ steps.version.outputs.version_name }}.AppImage\`" >> "$GITHUB_STEP_SUMMARY"
+
