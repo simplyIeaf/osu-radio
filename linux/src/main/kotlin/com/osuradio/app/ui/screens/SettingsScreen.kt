@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -108,6 +109,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val tabs = listOf(
         SettingsTabSpec("General", Icons.Filled.Settings),
         SettingsTabSpec("Audio", Icons.Filled.Equalizer),
+        SettingsTabSpec("Advanced", Icons.Filled.Tune),
         SettingsTabSpec("About", Icons.Filled.Info)
     )
 
@@ -177,7 +179,8 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 when (tab) {
                     0 -> GeneralSettingsTab(viewModel)
                     1 -> AudioSettingsTab(viewModel)
-                    2 -> AboutTab()
+                    2 -> AdvancedSettingsTab(viewModel)
+                    3 -> AboutTab()
                 }
             }
         }
@@ -520,6 +523,27 @@ private fun AboutTab() {
                         }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdvancedSettingsTab(viewModel: MainViewModel) {
+    val settings = viewModel.settings.collectAsState()
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            SettingsCard(title = "Discord Rich Presence") {
+                SettingsToggle(
+                    title    = "Discord Rich Presence",
+                    subtitle = "Show the song you are listening to in the Discord app",
+                    checked  = settings.value.discordRichPresence,
+                    onChange = { viewModel.updateSettings(settings.value.copy(discordRichPresence = it)) }
+                )
             }
         }
     }

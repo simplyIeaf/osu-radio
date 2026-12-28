@@ -1,5 +1,6 @@
 package com.osuradio.app.utils
 
+import com.osuradio.app.discord.BeatmapArt
 import com.osuradio.app.data.NerinyanBeatmapSet
 import com.osuradio.app.data.Song
 import com.osuradio.app.network.NerinyanApi
@@ -116,6 +117,7 @@ class DownloadManager(
                 val song = OszImporter.importOszFromFile(tempFile, "${task.artist} - ${task.title}")
                 tempFile.delete()
                 if (song != null) {
+                    runCatching { File(song.folderPath, BeatmapArt.MARKER).writeText(beatmapsetId.toString()) }
                     updateStatus(beatmapsetId, DownloadStatus.COMPLETED, 100)
                     refreshQueuedIds()
                     try {

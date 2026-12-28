@@ -46,6 +46,7 @@ import com.leaf.osuradio.discord.DiscordRichPresence
 import com.leaf.osuradio.discord.DiscordTokenStore
 import com.leaf.osuradio.discord.PresenceTrack
 import com.leaf.osuradio.utils.Logger
+import com.leaf.osuradio.utils.SongScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -232,6 +233,8 @@ class MusicService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        runCatching { Logger.init(SongScanner.getOsuRadioDir()) }
+        Logger.discord("Music service started")
         try {
             val audioAttributes = AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -284,6 +287,7 @@ class MusicService : MediaLibraryService() {
                 setSmallIcon(R.mipmap.ic_launcher)
             }
             setMediaNotificationProvider(notificationProvider)
+            mediaLibrarySession?.let { addSession(it) }
 
             // Register headphone receivers
             createForegroundChannel()
@@ -562,12 +566,14 @@ class MusicService : MediaLibraryService() {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        Logger.discord("App closed from recent apps")
         stopForeground(STOP_FOREGROUND_REMOVE)
         mediaLibrarySession?.player?.pause()
         stopSelf()
     }
 
     override fun onDestroy() {
+        Logger.discord("Music service destroyed")
         stopForeground(STOP_FOREGROUND_REMOVE)
         richPresence?.shutdown()
         richPresence = null

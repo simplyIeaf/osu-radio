@@ -24,6 +24,14 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.osuradio.app.MainKt"
+        jvmArgs += listOf(
+            "-Xms64m",
+            "-Xmx1g",
+            "-XX:MaxMetaspaceSize=192m",
+            "-XX:+UseSerialGC",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=30"
+        )
 
         nativeDistributions {
             targetFormats(TargetFormat.AppImage, TargetFormat.Deb)

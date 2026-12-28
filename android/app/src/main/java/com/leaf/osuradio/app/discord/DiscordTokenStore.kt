@@ -33,12 +33,12 @@ object DiscordTokenStore {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val data = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        prefs(context).edit()
+        val written = prefs(context).edit()
             .putString(KEY_DATA, Base64.encodeToString(data, Base64.NO_WRAP))
             .putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .apply()
-        state.value = true
-        true
+            .commit()
+        state.value = written
+        written
     } catch (e: Exception) {
         Logger.error(TAG, "Failed to store Discord token", e)
         false
@@ -58,7 +58,7 @@ object DiscordTokenStore {
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().clear().apply()
+        prefs(context).edit().clear().commit()
         try {
             KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
         } catch (e: Exception) {

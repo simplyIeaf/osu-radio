@@ -62,6 +62,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
             if (idleJob?.isActive != true) {
                 idleJob = scope.launch {
                     delay(30_000L)
+                    Logger.discord("Disconnecting: nothing has played for 30 seconds")
                     disconnect()
                 }
             }
@@ -76,12 +77,14 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
     }
 
     fun shutdown() {
+        if (socket != null) Logger.discord("Disconnecting: logged out or music service stopped")
         track = null
         idleJob?.cancel()
         disconnect()
     }
 
     private fun connect() {
+        Logger.discord("Connecting to the gateway")
         val request = Request.Builder()
             .url("wss://gateway.discord.gg/?v=10&encoding=json")
             .build()
@@ -132,7 +135,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
             webSocket.close(1000, null)
             scope.launch {
                 if (webSocket !== socket) return@launch
-                Logger.warn(TAG, "Discord gateway closed with code $code")
+                Logger.discord("Gateway closed with code $code $reason")
                 if (code == 4004) {
                     disconnect()
                     DiscordTokenStore.clear(appContext)
@@ -145,7 +148,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             scope.launch {
                 if (webSocket !== socket) return@launch
-                Logger.warn(TAG, "Discord gateway failure: ${t.message}")
+                Logger.discord("Connection failed: ${t.javaClass.simpleName}: ${t.message}")
                 reconnect()
             }
         }
@@ -156,12 +159,16 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
         when (message["op"]?.asInt) {
             0 -> if (message["t"]?.asString == "READY") {
                 ready = true
+                Logger.discord("Connected")
                 attempts = 0
                 lastSentAt = 0L
                 scheduleSend()
             }
             1 -> sendHeartbeat(webSocket)
-            7, 9 -> reconnect()
+            7, 9 -> {
+                Logger.discord("Discord asked to reconnect, op ${message["op"].asInt}")
+                reconnect()
+            }
             10 -> {
                 startHeartbeat(webSocket, message["d"].asJsonObject["heartbeat_interval"].asLong)
                 identify(webSocket)
@@ -191,6 +198,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
             delay((interval * Random.nextDouble()).toLong())
             while (isActive) {
                 if (!acknowledged) {
+                    Logger.discord("Reconnecting: Discord stopped answering heartbeats")
                     reconnect()
                     break
                 }

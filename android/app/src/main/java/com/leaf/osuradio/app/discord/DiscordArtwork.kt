@@ -25,7 +25,11 @@ class DiscordArtwork(private val client: OkHttpClient) {
         cache[folder.absolutePath]?.let { return it }
         return withContext(Dispatchers.IO) {
             try {
-                val setId = beatmapSetId(folder) ?: return@withContext null
+                val setId = beatmapSetId(folder)
+                if (setId == null) {
+                    Logger.error("DiscordArtwork", "No beatmapset ID found for ${folder.name}")
+                    return@withContext null
+                }
                 val body = JsonObject().apply {
                     add("urls", JsonArray().apply {
                         add("https://assets.ppy.sh/beatmaps/$setId/covers/list@2x.jpg")
@@ -37,13 +41,16 @@ class DiscordArtwork(private val client: OkHttpClient) {
                     .post(body.toString().toRequestBody("application/json".toMediaType()))
                     .build()
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
+                    if (!response.isSuccessful) {
+                        Logger.error("DiscordArtwork", "external-assets returned ${response.code}: ${response.body?.string().orEmpty().take(200)}")
+                        return@use null
+                    }
                     val path = JsonParser.parseString(response.body?.string().orEmpty())
                         .asJsonArray[0].asJsonObject["external_asset_path"].asString
                     "mp:$path".also { cache[folder.absolutePath] = it }
                 }
             } catch (e: Exception) {
-                Logger.warn("DiscordArtwork", "Could not resolve artwork: ${e.message}")
+                Logger.error("DiscordArtwork", "Could not resolve artwork for ${folder.name}", e)
                 null
             }
         }

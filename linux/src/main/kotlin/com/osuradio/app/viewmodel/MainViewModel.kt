@@ -10,6 +10,8 @@ import com.osuradio.app.data.Playlist
 import com.osuradio.app.data.RepeatMode
 import com.osuradio.app.data.Song
 import com.osuradio.app.data.SongMod
+import com.osuradio.app.discord.DiscordRichPresence
+import com.osuradio.app.discord.PresenceTrack
 import com.osuradio.app.network.NerinyanApi
 import com.osuradio.app.utils.AppPaths
 import com.osuradio.app.utils.ConfigManager
@@ -131,6 +133,12 @@ class MainViewModel {
 
     private var prefs: Prefs? = null
 
+    private val richPresence = DiscordRichPresence(
+        scope = scope,
+        enabled = { _settings.value.discordRichPresence },
+        current = ::presenceTrack
+    )
+
     init {
         player.setListener(object : DesktopPlayer.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -156,14 +164,30 @@ class MainViewModel {
             }
         })
         startPositionUpdater()
+        richPresence.start()
     }
 
     fun release() {
         persistPlaybackState()
+        richPresence.stop()
         positionUpdaterJob?.cancel()
         downloadManager.release()
         player.release()
         scope.cancel()
+    }
+
+    private fun presenceTrack(): PresenceTrack? {
+        val song = _currentSong.value ?: return null
+        if (!player.isPlaying()) return null
+        val speed = player.playbackSpeed()
+        val start = System.currentTimeMillis() - (player.currentPositionMs() / speed).toLong()
+        return PresenceTrack(
+            title = song.title,
+            artist = song.artist,
+            startMs = start,
+            endMs = if (song.duration > 0L) start + (song.duration / speed).toLong() else null,
+            folder = File(song.folderPath)
+        )
     }
 
     // ── Initialisation ────────────────────────────────────────────────────────

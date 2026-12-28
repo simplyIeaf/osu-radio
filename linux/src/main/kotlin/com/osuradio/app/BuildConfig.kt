@@ -7,4 +7,5 @@ package com.osuradio.app
 object BuildConfig {
     const val APP_VERSION: String = "1.4.0"
     const val VERSION_NAME: String = "1.4.0"
+    const val DISCORD_APP_ID: String = "1586745553931469007"
 }

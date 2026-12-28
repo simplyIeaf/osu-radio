@@ -297,6 +297,11 @@ class DesktopPlayer(
         else (bufferIndex * 1000.0 / (sampleRate * bufferStretch)).toLong()
     }
 
+    fun playbackSpeed(): Float = synchronized(lock) {
+        val speed = if (bufferStretch > 0f) (advance / bufferStretch).toFloat() else 1f
+        if (speed > 0f) speed else 1f
+    }
+
     fun seekTo(positionMs: Long) {
         synchronized(lock) {
             val buf = buffer ?: return
