@@ -58,8 +58,8 @@ jobs:
       - name: Read version info
         id: version
         run: |
-          VERSION_NAME=$(grep '^VERSION_NAME=' version.properties | cut -d'=' -f2-)
-          APP_VERSION=$(grep '^APP_VERSION=' version.properties | cut -d'=' -f2-)
+          VERSION_NAME=$(python3 -c 'import tomllib; print(tomllib.load(open("../version.toml", "rb"))["android"]["version"])')
+          APP_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("../version.toml", "rb"))["android"]["version"])')
 
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"

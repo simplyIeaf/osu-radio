@@ -43,7 +43,6 @@ import com.leaf.osuradio.data.RepeatMode
 import com.leaf.osuradio.data.Song
 import com.leaf.osuradio.data.SongMod
 import com.leaf.osuradio.discord.DiscordRichPresence
-import com.leaf.osuradio.discord.DiscordTokenStore
 import com.leaf.osuradio.discord.PresenceTrack
 import com.leaf.osuradio.utils.Logger
 import com.leaf.osuradio.utils.SongScanner
@@ -266,12 +265,6 @@ class MusicService : MediaLibraryService() {
             player.addListener(playerListener)
 
             richPresence = DiscordRichPresence(this, scope)
-            DiscordTokenStore.refresh(this)
-            scope.launch {
-                DiscordTokenStore.connected.collect { connected ->
-                    if (connected) updateRichPresence() else richPresence?.shutdown()
-                }
-            }
 
             val activityIntent = Intent(this, MainActivity::class.java)
             sessionActivityPendingIntent = PendingIntent.getActivity(
@@ -305,9 +298,13 @@ class MusicService : MediaLibraryService() {
         }
     }
 
+    fun setDiscordRichPresenceEnabled(enabled: Boolean) {
+        richPresence?.setEnabled(enabled)
+        if (enabled) updateRichPresence()
+    }
+
     private fun updateRichPresence() {
         val presence = richPresence ?: return
-        if (!DiscordTokenStore.connected.value) return
         val item = player.currentMediaItem
         val path = item?.localConfiguration?.uri?.path
         val active = player.playWhenReady &&

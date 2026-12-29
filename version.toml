@@ -1,0 +1,9 @@
+[android]
+version = "1.6.0"
+version_code = 6
+
+[linux]
+version = "1.6.0"
+
+[discord]
+app_id = "1586745553931469007"

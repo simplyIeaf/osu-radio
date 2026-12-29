@@ -182,6 +182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _settings.value.loudnessNormalization,
                 _settings.value.loudnessGainDb
             )
+            service.setDiscordRichPresenceEnabled(_settings.value.discordRichPresence)
 
             // Attach listener and push current queue
             service.getPlayer().addListener(playbackListener)
@@ -612,6 +613,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         service.setRepeatMode(settings.repeat)
         service.applyEqualizerSettings(settings.equalizerSettings)
         service.applyLoudnessSettings(settings.loudnessNormalization, settings.loudnessGainDb)
+        service.setDiscordRichPresenceEnabled(settings.discordRichPresence)
     }
 
     fun updateUiScale(uiScale: Float) {
@@ -651,11 +653,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSearchQuery(query: String) { _searchQuery.value = query }
 
-    fun setLastTab(index: Int) {
-        if (_settings.value.lastTab == index) return
-        _settings.value = _settings.value.copy(lastTab = index)
-        ConfigManager.saveSettings(_settings.value)
-    }
 
     fun getFilteredSongs(): List<Song> {
         val q = _searchQuery.value.lowercase()

@@ -78,8 +78,10 @@ class DiscordRichPresence(
         val now = System.currentTimeMillis()
         if (sentAt != 0L && isSame(track, sent) && now - sentAt < REFRESH_MS) return
         val image = track?.let { BeatmapArt.resolve(it.folder) }
+        if (track != null && image == null) Logger.warn(TAG, "No cover art found for ${track.folder.name}")
         send(OP_FRAME, activity(track, image))
-        read()
+        val (_, reply) = read()
+        if (ERROR_EVENT.containsMatchIn(reply)) Logger.warn(TAG, "Discord rejected the activity: $reply")
         sent = track
         sentAt = now
     }
@@ -203,6 +205,7 @@ class DiscordRichPresence(
 
     private companion object {
         const val TAG = "DiscordRichPresence"
+        val ERROR_EVENT = Regex("\"evt\"\\s*:\\s*\"ERROR\"")
         const val OP_HANDSHAKE = 0
         const val OP_FRAME = 1
         const val OP_CLOSE = 2

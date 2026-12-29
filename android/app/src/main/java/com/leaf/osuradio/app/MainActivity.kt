@@ -206,7 +206,7 @@ fun MainApp(
     val updateFailed = viewModel.updateFailed.collectAsState()
 
     var showPlayer by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(viewModel.settings.value.lastTab) }
+    var selectedTab by remember { mutableIntStateOf(0) }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -253,10 +253,6 @@ fun MainApp(
             }
             viewModel.dismissUpdateFailed()
         }
-    }
-
-    LaunchedEffect(isLoading.value) {
-        if (!isLoading.value) selectedTab = viewModel.settings.value.lastTab
     }
 
     androidx.activity.compose.BackHandler(enabled = showPlayer) {
@@ -334,7 +330,6 @@ fun MainApp(
                                         selected = selectedTab == index,
                                         onClick = {
                                             selectedTab = index
-                                            viewModel.setLastTab(index)
                                         },
                                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -422,7 +417,6 @@ fun MainApp(
                                             selected = selectedTab == index,
                                             onClick = {
                                                 selectedTab = index
-                                                viewModel.setLastTab(index)
                                             },
                                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                                             label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },

@@ -1,13 +1,20 @@
-import java.util.Properties
-
-val versionProps = Properties().also { props ->
-    file("../version.properties").inputStream().use { props.load(it) }
+val versions: Map<String, String> = buildMap {
+    var section = ""
+    rootProject.file("../version.toml").forEachLine { raw ->
+        val line = raw.substringBefore('#').trim()
+        if (line.startsWith("[")) {
+            section = line.removeSurrounding("[", "]")
+        } else if ('=' in line) {
+            put("$section.${line.substringBefore('=').trim()}", line.substringAfter('=').trim().removeSurrounding("\""))
+        }
+    }
 }
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -18,11 +25,11 @@ android {
         applicationId = "com.leaf.osuradio"
         minSdk = 26
         targetSdk = 35
-        versionCode = versionProps["VERSION_CODE"].toString().toInt()
-        versionName = versionProps["VERSION_NAME"].toString()
+        versionCode = versions.getValue("android.version_code").toInt()
+        versionName = versions.getValue("android.version")
 
-        buildConfigField("String", "APP_VERSION", "\"${versionProps["APP_VERSION"]}\"")
-        buildConfigField("String", "DISCORD_APP_ID", "\"${versionProps["DISCORD_APP_ID"] ?: ""}\"")
+        buildConfigField("String", "APP_VERSION", "\"${versions.getValue("android.version")}\"")
+        buildConfigField("String", "DISCORD_APP_ID", "\"${versions.getValue("discord.app_id")}\"")
     }
 
     signingConfigs {
@@ -63,6 +70,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
 
@@ -87,6 +95,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.gson)
     implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }

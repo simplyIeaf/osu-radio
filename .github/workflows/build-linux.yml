@@ -48,7 +48,7 @@ jobs:
       - name: Read version info
         id: version
         run: |
-          VERSION_NAME=$(grep '^VERSION_NAME=' linux/version.properties | cut -d'=' -f2-)
+          VERSION_NAME=$(python3 -c 'import tomllib; print(tomllib.load(open("version.toml", "rb"))["linux"]["version"])')
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Build Linux distribution

@@ -88,8 +88,8 @@ data class AppSettings(
     val loudnessNormalization: Boolean = false,
     val loudnessGainDb: Int = 3,
     val showAsRaster: Boolean = false,
-    val lastTab: Int = 0,
     val uiScale: Float = 1f,
     val appFont: AppFont = AppFont.DEFAULT,
-    val fontSize: AppFontSize = AppFontSize.DEFAULT
+    val fontSize: AppFontSize = AppFontSize.DEFAULT,
+    val discordRichPresence: Boolean = false
 )

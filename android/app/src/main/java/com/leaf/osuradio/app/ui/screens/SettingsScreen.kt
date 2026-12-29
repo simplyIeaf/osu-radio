@@ -87,7 +87,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.leaf.osuradio.BuildConfig
-import com.leaf.osuradio.DiscordLoginActivity
 import com.leaf.osuradio.R
 import com.leaf.osuradio.data.AnimationStyle
 import com.leaf.osuradio.data.AppFont
@@ -95,7 +94,6 @@ import com.leaf.osuradio.data.AppFontSize
 import com.leaf.osuradio.data.AudioTransition
 import com.leaf.osuradio.data.EqPreset
 import com.leaf.osuradio.data.ThemeColors
-import com.leaf.osuradio.discord.DiscordTokenStore
 import com.leaf.osuradio.ui.components.ScreenHeader
 import com.leaf.osuradio.ui.theme.toFontFamily
 import com.leaf.osuradio.viewmodel.MainViewModel
@@ -477,8 +475,7 @@ private fun AudioSettingsTab(viewModel: MainViewModel) {
 private fun AdvancedSettingsTab(viewModel: MainViewModel) {
     val context = LocalContext.current
     val isSyncing = viewModel.isSyncing.collectAsState()
-    val discordConnected = DiscordTokenStore.connected.collectAsState()
-    LaunchedEffect(Unit) { DiscordTokenStore.refresh(context) }
+    val settings = viewModel.settings.collectAsState()
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -506,27 +503,12 @@ private fun AdvancedSettingsTab(viewModel: MainViewModel) {
         }
         item {
             SettingsCard(title = "Discord Rich Presence") {
-                Button(
-                    onClick = {
-                        if (discordConnected.value) {
-                            DiscordTokenStore.clear(context)
-                        } else {
-                            context.startActivity(Intent(context, DiscordLoginActivity::class.java))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_discord),
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 8.dp).size(24.dp)
-                    )
-                    Text(
-                        text = if (discordConnected.value) "Log out" else "Connect",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                SettingsToggle(
+                    title    = "Discord Rich Presence",
+                    subtitle = "Show the song you are listening to in the Discord app",
+                    checked  = settings.value.discordRichPresence,
+                    onChange = { viewModel.updateSettings(settings.value.copy(discordRichPresence = it)) }
+                )
             }
         }
     }

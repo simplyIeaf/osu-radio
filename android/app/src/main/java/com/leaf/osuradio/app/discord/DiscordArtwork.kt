@@ -1,59 +1,30 @@
 package com.leaf.osuradio.discord
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
-import com.leaf.osuradio.BuildConfig
 import com.leaf.osuradio.network.NerinyanApi
-import com.leaf.osuradio.utils.Logger
 import com.leaf.osuradio.utils.OszImporter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-class DiscordArtwork(private val client: OkHttpClient) {
-    private val cache = ConcurrentHashMap<String, String>()
+object DiscordArtwork {
+    const val MARKER = ".beatmapsetid"
 
-    suspend fun resolve(token: String, folder: File): String? {
-        val applicationId = BuildConfig.DISCORD_APP_ID
-        if (applicationId.isBlank()) return null
+    private val cache = ConcurrentHashMap<String, String>()
+    private val lastFailure = ConcurrentHashMap<String, Long>()
+    private const val RETRY_BACKOFF_MS = 60_000L
+
+    suspend fun resolve(folder: File): String? {
         cache[folder.absolutePath]?.let { return it }
-        return withContext(Dispatchers.IO) {
-            try {
-                val setId = beatmapSetId(folder)
-                if (setId == null) {
-                    Logger.error("DiscordArtwork", "No beatmapset ID found for ${folder.name}")
-                    return@withContext null
-                }
-                val body = JsonObject().apply {
-                    add("urls", JsonArray().apply {
-                        add("https://assets.ppy.sh/beatmaps/$setId/covers/list@2x.jpg")
-                    })
-                }
-                val request = Request.Builder()
-                    .url("https://discord.com/api/v10/applications/$applicationId/external-assets")
-                    .header("Authorization", token)
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Logger.error("DiscordArtwork", "external-assets returned ${response.code}: ${response.body?.string().orEmpty().take(200)}")
-                        return@use null
-                    }
-                    val path = JsonParser.parseString(response.body?.string().orEmpty())
-                        .asJsonArray[0].asJsonObject["external_asset_path"].asString
-                    "mp:$path".also { cache[folder.absolutePath] = it }
-                }
-            } catch (e: Exception) {
-                Logger.error("DiscordArtwork", "Could not resolve artwork for ${folder.name}", e)
-                null
-            }
+        lastFailure[folder.absolutePath]?.let { last ->
+            if (System.currentTimeMillis() - last < RETRY_BACKOFF_MS) return null
         }
+        val setId = beatmapSetId(folder)
+        if (setId == null) {
+            lastFailure[folder.absolutePath] = System.currentTimeMillis()
+            return null
+        }
+        val url = "https://assets.ppy.sh/beatmaps/$setId/covers/list@2x.jpg"
+        cache[folder.absolutePath] = url
+        return url
     }
 
     private suspend fun beatmapSetId(folder: File): Long? {
@@ -72,9 +43,5 @@ class DiscordArtwork(private val client: OkHttpClient) {
         } ?: return null
         runCatching { marker.writeText(match.id.toString()) }
         return match.id
-    }
-
-    companion object {
-        const val MARKER = ".beatmapsetid"
     }
 }
