@@ -40,11 +40,6 @@ object Logger {
         android.util.Log.e(tag, message, throwable)
     }
 
-    fun discord(message: String) {
-        android.util.Log.i("Discord", message)
-        writeLog("discord", "${timeFormat.format(Date())} $message")
-    }
-
     fun info(tag: String, message: String) {
         android.util.Log.i(tag, message)
     }

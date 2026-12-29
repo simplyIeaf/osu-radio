@@ -2,10 +2,9 @@ package com.osuradio.app.utils
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonParser
 import com.osuradio.app.data.AppSettings
-import com.osuradio.app.data.EqualizerSettings
 import com.osuradio.app.data.Playlist
-import com.osuradio.app.data.ThemeColors
 import java.io.File
 
 object ConfigManager {
@@ -28,18 +27,13 @@ object ConfigManager {
     fun load() {
         try {
             val file = configFile ?: return
-            if (file.exists()) {
-                val json = file.readText()
-                val loaded = gson.fromJson(json, Config::class.java) ?: Config()
-                val settings = loaded.settings
-                val eq: EqualizerSettings? = settings.equalizerSettings
-                val themeColors: ThemeColors? = settings.themeColors
-                currentConfig = loaded.copy(
-                    settings = settings.copy(
-                        equalizerSettings = eq ?: EqualizerSettings(),
-                        themeColors = themeColors ?: ThemeColors()
-                    )
-                )
+            if (!file.exists()) return
+            val text = file.readText()
+            val root = runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
+            currentConfig = if (root != null) ConfigRepair.repair(root) else Config()
+            if (root == null || root != JsonParser.parseString(gson.toJson(currentConfig))) {
+                File(file.parentFile, "config.backup.txt").writeText(text)
+                save()
             }
         } catch (e: Exception) {
             Logger.error(TAG, "Failed to load config", e)

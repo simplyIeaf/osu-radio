@@ -117,7 +117,7 @@ class DownloadManager(
                 val song = OszImporter.importOszFromFile(tempFile, "${task.artist} - ${task.title}")
                 tempFile.delete()
                 if (song != null) {
-                    runCatching { File(song.folderPath, BeatmapArt.MARKER).writeText(beatmapsetId.toString()) }
+                    BeatmapArt.remember(File(song.folderPath), beatmapsetId)
                     updateStatus(beatmapsetId, DownloadStatus.COMPLETED, 100)
                     refreshQueuedIds()
                     try {

@@ -1,8 +1,8 @@
 package com.osuradio.app.discord
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.osuradio.app.BuildConfig
-import com.osuradio.app.utils.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +24,7 @@ data class PresenceTrack(
     val artist: String,
     val startMs: Long,
     val endMs: Long?,
+    val durationMs: Long,
     val folder: File
 )
 
@@ -45,12 +46,10 @@ class DiscordRichPresence(
                 var wait = POLL_MS
                 try {
                     tick()
-                } catch (e: IOException) {
-                    Logger.warn(TAG, "Discord connection lost: ${e.message}")
+                } catch (_: IOException) {
                     close()
                     wait = RETRY_MS
-                } catch (e: Exception) {
-                    Logger.warn(TAG, "Rich presence update failed: ${e.message}")
+                } catch (_: Exception) {
                     close()
                     wait = RETRY_MS
                 }
@@ -77,11 +76,9 @@ class DiscordRichPresence(
         }
         val now = System.currentTimeMillis()
         if (sentAt != 0L && isSame(track, sent) && now - sentAt < REFRESH_MS) return
-        val image = track?.let { BeatmapArt.resolve(it.folder) }
-        if (track != null && image == null) Logger.warn(TAG, "No cover art found for ${track.folder.name}")
+        val image = track?.let { BeatmapArt.resolve(it.folder, it.durationMs) }
         send(OP_FRAME, activity(track, image))
-        val (_, reply) = read()
-        if (ERROR_EVENT.containsMatchIn(reply)) Logger.warn(TAG, "Discord rejected the activity: $reply")
+        read()
         sent = track
         sentAt = now
     }
@@ -100,8 +97,7 @@ class DiscordRichPresence(
                 val (op, body) = read()
                 if (op != OP_FRAME) throw IOException("Handshake rejected: $body")
                 return
-            } catch (e: IOException) {
-                Logger.warn(TAG, "Could not use ${path.path}: ${e.message}")
+            } catch (_: IOException) {
                 channel = null
                 runCatching { candidate.close() }
             }
@@ -145,9 +141,14 @@ class DiscordRichPresence(
                 if (image != null) {
                     add("assets", JsonObject().apply {
                         addProperty("large_image", image)
-                        addProperty("large_text", fit(track.title))
                     })
                 }
+                add("buttons", JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("label", "GitHub")
+                        addProperty("url", "https://github.com/simplyIeaf/osu-radio")
+                    })
+                })
             })
         }
         return JsonObject().apply {
@@ -204,8 +205,6 @@ class DiscordRichPresence(
     private fun fit(value: String): String = value.take(128).padEnd(2, '\u200B')
 
     private companion object {
-        const val TAG = "DiscordRichPresence"
-        val ERROR_EVENT = Regex("\"evt\"\\s*:\\s*\"ERROR\"")
         const val OP_HANDSHAKE = 0
         const val OP_FRAME = 1
         const val OP_CLOSE = 2

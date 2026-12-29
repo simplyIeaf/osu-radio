@@ -502,10 +502,10 @@ private fun AdvancedSettingsTab(viewModel: MainViewModel) {
             }
         }
         item {
-            SettingsCard(title = "Discord Rich Presence") {
+            SettingsCard(title = "Discord") {
                 SettingsToggle(
-                    title    = "Discord Rich Presence",
-                    subtitle = "Show the song you are listening to in the Discord app",
+                    title    = "Rich Presence",
+                    subtitle = "Shows the song you are listening to",
                     checked  = settings.value.discordRichPresence,
                     onChange = { viewModel.updateSettings(settings.value.copy(discordRichPresence = it)) }
                 )

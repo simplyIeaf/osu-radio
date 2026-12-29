@@ -58,7 +58,7 @@ compose.desktop {
         mainClass = "com.osuradio.app.MainKt"
         jvmArgs += listOf(
             "-Xms64m",
-            "-Xmx1g",
+            "-XX:MaxRAMPercentage=100",
             "-XX:MaxMetaspaceSize=192m",
             "-XX:+UseSerialGC",
             "-XX:MinHeapFreeRatio=10",

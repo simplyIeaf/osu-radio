@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.leaf.osuradio.data.Song
+import com.leaf.osuradio.discord.DiscordArtwork
 import java.io.File
 import java.util.UUID
 import java.util.zip.ZipInputStream
@@ -35,6 +36,10 @@ object OszImporter {
                             val isExcluded = EXCLUDED_PREFIXES.any { entryName.lowercase().startsWith(it) }
 
                             when {
+                                ext == "osu" -> DiscordArtwork.remember(
+                                    outputFolder,
+                                    DiscordArtwork.setIdFrom(zip.readBytes().decodeToString())
+                                )
                                 !isExcluded && (ext == "mp3" || ext == "ogg") -> {
                                     val destFile = File(outputFolder, entryName)
                                     destFile.outputStream().use { out -> zip.copyTo(out) }
@@ -101,6 +106,10 @@ object OszImporter {
                             outputFolder.mkdirs()
 
                             when {
+                                ext == "osu" -> DiscordArtwork.remember(
+                                    outputFolder,
+                                    DiscordArtwork.setIdFrom(zip.readBytes().decodeToString())
+                                )
                                 !isExcluded && (ext == "mp3" || ext == "ogg") -> {
                                     val destFile = File(outputFolder, fileName)
                                     destFile.outputStream().use { out -> zip.copyTo(out) }
@@ -166,6 +175,10 @@ object OszImporter {
                         val isExcluded = EXCLUDED_PREFIXES.any { entryName.lowercase().startsWith(it) }
 
                         when {
+                            ext == "osu" -> DiscordArtwork.remember(
+                                outputFolder,
+                                DiscordArtwork.setIdFrom(zip.readBytes().decodeToString())
+                            )
                             !isExcluded && (ext == "mp3" || ext == "ogg") -> {
                                 val destFile = File(outputFolder, entryName)
                                 destFile.outputStream().use { out -> zip.copyTo(out) }

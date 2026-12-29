@@ -3,6 +3,7 @@ package com.leaf.osuradio.utils
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import com.leaf.osuradio.data.Song
+import com.leaf.osuradio.discord.DiscordArtwork
 import java.io.File
 import java.util.UUID
 
@@ -91,6 +92,12 @@ object SongScanner {
 
         val outputFolder = File(outputSongsDir, folder.name)
         outputFolder.mkdirs()
+        DiscordArtwork.remember(
+            outputFolder,
+            folder.listFiles()
+                ?.filter { it.extension.equals("osu", ignoreCase = true) }
+                ?.firstNotNullOfOrNull { DiscordArtwork.setIdFrom(it.readText()) }
+        )
 
         val destAudio = File(outputFolder, audioFile.name)
         if (!destAudio.exists()) audioFile.copyTo(destAudio, overwrite = true)

@@ -2,6 +2,14 @@ name: Build Android
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - '**'
+    paths-ignore:
+      - '**.txt'
+      - '**.TXT'
+      - '**.md'
+      - '**.MD'
 
 jobs:
   build-android:

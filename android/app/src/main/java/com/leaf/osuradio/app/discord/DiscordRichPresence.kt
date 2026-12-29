@@ -2,7 +2,6 @@ package com.leaf.osuradio.discord
 
 import android.content.Context
 import com.leaf.osuradio.BuildConfig
-import com.leaf.osuradio.utils.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -11,6 +10,7 @@ import night.milkyway.antisocialcord.DiscordRpcClient
 import night.milkyway.antisocialcord.api.AbstractRpcEventHandler
 import night.milkyway.antisocialcord.model.Activity
 import night.milkyway.antisocialcord.model.ActivityAssets
+import night.milkyway.antisocialcord.model.ActivityButton
 import night.milkyway.antisocialcord.model.ActivityTimestamps
 import night.milkyway.antisocialcord.model.ActivityType
 import night.milkyway.antisocialcord.model.RpcPayload
@@ -22,6 +22,7 @@ data class PresenceTrack(
     val artist: String,
     val startMs: Long,
     val endMs: Long?,
+    val durationMs: Long,
     val folder: File
 )
 
@@ -44,13 +45,8 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
                     ready = true
                     connecting = false
                     timeoutJob?.cancel()
-                    Logger.discord("Connected")
                     sendCurrent()
                 }
-            }
-
-            override fun onClose(code: Int, reason: String?) {
-                Logger.discord("Connection closed ($code): ${reason.orEmpty()}")
             }
 
             override fun onDisconnected(code: Int?) {
@@ -68,7 +64,6 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
         if (enabled == value) return
         enabled = value
         if (!value) {
-            Logger.discord("Disconnecting: rich presence turned off")
             disconnect()
         } else if (track != null) {
             connectIfNeeded()
@@ -82,7 +77,6 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
             reconnectJob?.cancel()
             lookupJob?.cancel()
             if (ready) {
-                if (sentTrack != null) Logger.discord("Clearing activity: nothing is playing")
                 client.clearActivity()
             }
             sentTrack = null
@@ -97,7 +91,6 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
     }
 
     fun shutdown() {
-        Logger.discord("Disconnecting: music service stopped")
         disconnect()
     }
 
@@ -105,8 +98,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
         val next = track ?: return
         lookupJob?.cancel()
         lookupJob = scope.launch {
-            val image = DiscordArtwork.resolve(next.folder)
-            if (image == null) Logger.discord("No cover art found for ${next.folder.name}")
+            val image = DiscordArtwork.resolve(next.folder, next.durationMs)
             if (next !== track || !ready) return@launch
             val activity = Activity(
                 name = "osu!radio",
@@ -114,13 +106,10 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
                 details = fit(next.title),
                 state = fit(next.artist),
                 timestamps = ActivityTimestamps(start = next.startMs, end = next.endMs),
-                assets = image?.let { ActivityAssets(largeImage = it, largeText = fit(next.title)) }
+                assets = image?.let { ActivityAssets(largeImage = it) },
+                buttons = listOf(ActivityButton("GitHub", "https://github.com/simplyIeaf/osu-radio"))
             )
-            Logger.discord("Sending activity: ${next.artist} - ${next.title}")
-            client.setActivity(activity) { result ->
-                result.onSuccess { Logger.discord("Discord accepted the activity") }
-                result.onFailure { Logger.discord("Failed to set activity: ${it.message}") }
-            }
+            client.setActivity(activity)
             sentTrack = next
         }
     }
@@ -128,28 +117,23 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
     private fun connectIfNeeded() {
         if (ready || connecting) return
         if (!client.isDiscordInstalled()) {
-            Logger.discord("Discord is not installed")
             return
         }
         val id = BuildConfig.DISCORD_APP_ID.toLongOrNull()
         if (id == null) {
-            Logger.discord("No Discord application ID configured")
             return
         }
         connecting = true
-        Logger.discord("Connecting to Discord")
         try {
             client.connect(id)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             connecting = false
-            Logger.discord("Connection failed: ${e.message}")
             return
         }
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
             delay(15_000L)
             if (!ready) {
-                Logger.discord("Discord did not answer")
                 connecting = false
             }
         }

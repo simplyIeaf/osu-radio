@@ -136,8 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var serviceBound = false
     private var positionUpdaterJob: Job? = null
 
-    private var restoreSongId: String? = null
-    private var restorePositionMs = 0L
+    private var playbackRestored = false
 
     private val playbackPrefs: android.content.SharedPreferences
         get() = getApplication<Application>().getSharedPreferences(
@@ -148,7 +147,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val playbackListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
-            if (!isPlaying) persistPlaybackState()
         }
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) {
@@ -161,7 +159,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val song = _queue.value.find { it.id == mediaItem.mediaId }
                 if (song != null) {
                     _currentSong.value = song
-                    persistSongId(song.id)
                 }
             }
         }
@@ -186,9 +183,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             // Attach listener and push current queue
             service.getPlayer().addListener(playbackListener)
-            pushQueueToPlayer()
+            if (_queue.value.isNotEmpty()) pushQueueToPlayer()
             startPositionUpdater()
-            applyRestorePosition()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -199,7 +195,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        persistPlaybackState()
         unbindMusicService()
         sleepTimerJob?.cancel()
         downloadManager.release()
@@ -232,7 +227,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Sends the current _queue to the ExoPlayer inside the service. */
     private fun pushQueueToPlayer() {
         val service = musicService ?: return
-        service.setQueue(_queue.value)
+        if (playbackRestored) {
+            service.setQueue(_queue.value)
+        } else if (_queue.value.isNotEmpty()) {
+            playbackRestored = true
+            restorePlayback(service)
+        }
     }
 
     private fun setQueueAndPush(songs: List<Song>) {
@@ -240,40 +240,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pushQueueToPlayer()
     }
 
-    private fun persistSongId(id: String) {
-        try {
-            playbackPrefs.edit()
-                .putString("last_song_id", id)
-                .putLong("last_position_ms", 0L)
-                .apply()
-        } catch (e: Exception) {
-            Logger.error(TAG, "Failed to persist song id", e)
+    private fun restorePlayback(service: MusicService) {
+        val player = service.getPlayer()
+        val songs = _queue.value
+        if (player.mediaItemCount > 0) {
+            val byId = songs.associateBy { it.id }
+            val active = (0 until player.mediaItemCount).mapNotNull { byId[player.getMediaItemAt(it).mediaId] }
+            val activeIds = active.map { it.id }.toSet()
+            val ordered = active + songs.filter { it.id !in activeIds }
+            val index = ordered.indexOfFirst { it.id == player.currentMediaItem?.mediaId }
+            _queue.value = ordered
+            if (index >= 0) {
+                _currentSong.value = ordered[index]
+                _currentPositionMs.value = player.currentPosition
+                _isPlaying.value = player.isPlaying
+                if (ordered.size != player.mediaItemCount) {
+                    service.setQueuePreservingPosition(ordered, index, player.currentPosition)
+                } else {
+                    service.allSongs = ordered
+                }
+                return
+            }
         }
-    }
-
-    private fun persistPlaybackState() {
-        val song = _currentSong.value ?: return
-        try {
-            playbackPrefs.edit()
-                .putString("last_song_id", song.id)
-                .putLong("last_position_ms", _currentPositionMs.value)
-                .apply()
-        } catch (e: Exception) {
-            Logger.error(TAG, "Failed to persist playback state", e)
+        val lastId = playbackPrefs.getString("last_song_id", null)
+        val index = _queue.value.indexOfFirst { it.id == lastId }
+        if (index < 0) {
+            service.setQueue(_queue.value)
+            return
         }
-    }
-
-    private fun applyRestorePosition() {
-        val service = musicService ?: return
-        val id = restoreSongId ?: return
-        if (_currentSong.value?.id != id) return
-        val ms = restorePositionMs
-        if (ms <= 0L) return
-        service.seekTo(ms)
-        service.pauseImmediately()
-        _currentPositionMs.value = ms
-        restoreSongId = null
-        restorePositionMs = 0L
+        val song = _queue.value[index]
+        val saved = playbackPrefs.getLong("last_position_ms", 0L)
+        val position = if (song.duration <= 0L || saved < song.duration - 1_000L) saved else 0L
+        _currentSong.value = song
+        _currentPositionMs.value = position
+        service.setQueuePreservingPosition(_queue.value, index, position)
     }
 
     /**
@@ -330,16 +330,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.Main) {
                     _songs.value = allSongs
                     setQueueAndPush(allSongs)
-                    val lastId = playbackPrefs.getString("last_song_id", null)
-                    if (lastId != null) {
-                        val lastSong = allSongs.find { it.id == lastId }
-                        if (lastSong != null) {
-                            restoreSongId = lastId
-                            restorePositionMs = playbackPrefs.getLong("last_position_ms", 0L)
-                            _currentSong.value = lastSong
-                        }
-                    }
-                    applyRestorePosition()
                     _isLoading.value = false
                     checkAppUpdated(context)
                 }
@@ -539,12 +529,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startPositionUpdater() {
         positionUpdaterJob?.cancel()
         positionUpdaterJob = viewModelScope.launch {
-            var tick = 0
             while (true) {
                 val player = musicService?.getPlayer()
-                if (player != null) _currentPositionMs.value = player.currentPosition
-                tick++
-                if (tick % 10 == 0 && _isPlaying.value) persistPlaybackState()
+                if (player != null && player.mediaItemCount > 0) _currentPositionMs.value = player.currentPosition
                 delay(500)
             }
         }

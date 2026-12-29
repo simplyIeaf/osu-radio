@@ -45,7 +45,6 @@ import com.leaf.osuradio.data.SongMod
 import com.leaf.osuradio.discord.DiscordRichPresence
 import com.leaf.osuradio.discord.PresenceTrack
 import com.leaf.osuradio.utils.Logger
-import com.leaf.osuradio.utils.SongScanner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -136,6 +135,7 @@ class MusicService : MediaLibraryService() {
                 )
             ) {
                 updateRichPresence()
+                savePlaybackPosition()
             }
         }
 
@@ -232,8 +232,6 @@ class MusicService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        runCatching { Logger.init(SongScanner.getOsuRadioDir()) }
-        Logger.discord("Music service started")
         try {
             val audioAttributes = AudioAttributes.Builder()
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -263,6 +261,12 @@ class MusicService : MediaLibraryService() {
                 )
                 .build()
             player.addListener(playerListener)
+            scope.launch {
+                while (true) {
+                    delay(2_000L)
+                    if (player.isPlaying) savePlaybackPosition()
+                }
+            }
 
             richPresence = DiscordRichPresence(this, scope)
 
@@ -325,9 +329,19 @@ class MusicService : MediaLibraryService() {
                 artist = item.mediaMetadata.artist?.toString().orEmpty(),
                 startMs = start,
                 endMs = if (duration != C.TIME_UNSET && duration > 0L) start + (duration / speed).toLong() else null,
+                durationMs = if (duration != C.TIME_UNSET) duration else 0L,
                 folder = folder
             )
         )
+    }
+
+    private fun savePlaybackPosition() {
+        val item = player.currentMediaItem ?: return
+        getSharedPreferences("osu_radio_playback", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_song_id", item.mediaId)
+            .putLong("last_position_ms", player.currentPosition.coerceAtLeast(0L))
+            .apply()
     }
 
     // ── onBind: return session binder for media controllers, local binder otherwise ──
@@ -563,14 +577,14 @@ class MusicService : MediaLibraryService() {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Logger.discord("App closed from recent apps")
+        if (::player.isInitialized) savePlaybackPosition()
         stopForeground(STOP_FOREGROUND_REMOVE)
         mediaLibrarySession?.player?.pause()
         stopSelf()
     }
 
     override fun onDestroy() {
-        Logger.discord("Music service destroyed")
+        if (mediaLibrarySession != null) savePlaybackPosition()
         stopForeground(STOP_FOREGROUND_REMOVE)
         richPresence?.shutdown()
         richPresence = null

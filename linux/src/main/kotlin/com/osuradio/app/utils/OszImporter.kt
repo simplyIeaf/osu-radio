@@ -3,6 +3,7 @@ package com.osuradio.app.utils
 import com.osuradio.app.audio.AudioConverter
 import com.osuradio.app.audio.AudioDecoder
 import com.osuradio.app.data.Song
+import com.osuradio.app.discord.BeatmapArt
 import java.io.File
 import java.util.UUID
 import java.util.zip.ZipInputStream
@@ -34,6 +35,10 @@ object OszImporter {
                         val isExcluded = EXCLUDED_PREFIXES.any { entryName.lowercase().startsWith(it) }
 
                         when {
+                            ext == "osu" -> BeatmapArt.remember(
+                                outputFolder,
+                                BeatmapArt.setIdFrom(zip.readBytes().decodeToString())
+                            )
                             !isExcluded && AudioConverter.isConvertible(ext) -> {
                                 val destFile = File(outputFolder, entryName)
                                 destFile.outputStream().use { out -> zip.copyTo(out) }
@@ -103,6 +108,10 @@ object OszImporter {
                         outputFolder.mkdirs()
 
                         when {
+                            ext == "osu" -> BeatmapArt.remember(
+                                outputFolder,
+                                BeatmapArt.setIdFrom(zip.readBytes().decodeToString())
+                            )
                             !isExcluded && AudioConverter.isConvertible(ext) -> {
                                 val destFile = File(outputFolder, fileName)
                                 destFile.outputStream().use { out -> zip.copyTo(out) }

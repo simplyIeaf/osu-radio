@@ -132,7 +132,7 @@ class DownloadManager(
                 tempFile.delete()
                 notificationManager.cancel(notificationId)
                 if (song != null) {
-                    runCatching { File(song.folderPath, DiscordArtwork.MARKER).writeText(beatmapsetId.toString()) }
+                    DiscordArtwork.remember(File(song.folderPath), beatmapsetId)
                     updateStatus(beatmapsetId, DownloadStatus.COMPLETED, 100)
                     refreshQueuedIds()
                     try {

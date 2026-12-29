@@ -165,6 +165,7 @@ class MainViewModel {
         })
         startPositionUpdater()
         richPresence.start()
+        Runtime.getRuntime().addShutdownHook(Thread { persistPlaybackState() })
     }
 
     fun release() {
@@ -186,6 +187,7 @@ class MainViewModel {
             artist = song.artist,
             startMs = start,
             endMs = if (song.duration > 0L) start + (song.duration / speed).toLong() else null,
+            durationMs = song.duration,
             folder = File(song.folderPath)
         )
     }
@@ -229,7 +231,9 @@ class MainViewModel {
                     val lastSong = allSongs.find { it.id == lastId }
                     if (lastSong != null) {
                         restoreSongId = lastId
-                        restorePositionMs = prefs?.getLong("last_position_ms", 0L) ?: 0L
+                        val saved = prefs?.getLong("last_position_ms", 0L) ?: 0L
+                        restorePositionMs =
+                            if (lastSong.duration <= 0L || saved < lastSong.duration - 1_000L) saved else 0L
                         _currentSong.value = lastSong
                     }
                 }
@@ -246,15 +250,6 @@ class MainViewModel {
 
     // ── Playback state persistence ────────────────────────────────────────────
 
-    private fun persistSongId(id: String) {
-        try {
-            prefs?.putString("last_song_id", id)
-            prefs?.putLong("last_position_ms", 0L)
-        } catch (e: Exception) {
-            Logger.error(TAG, "Failed to persist song id", e)
-        }
-    }
-
     private fun persistPlaybackState() {
         val song = _currentSong.value ?: return
         try {
@@ -270,7 +265,6 @@ class MainViewModel {
         if (_currentSong.value?.id != id) return
         val ms = restorePositionMs
         if (ms <= 0L) return
-        player.seekTo(ms)
         _currentPositionMs.value = ms
         restoreSongId = null
         restorePositionMs = 0L
@@ -287,7 +281,7 @@ class MainViewModel {
                     _currentPositionMs.value = player.currentPositionMs()
                 }
                 tick++
-                if (tick % 10 == 0 && _isPlaying.value) persistPlaybackState()
+                if (tick % 4 == 0 && _isPlaying.value) persistPlaybackState()
                 delay(500)
             }
         }
@@ -492,6 +486,8 @@ class MainViewModel {
     }
 
     private fun startSong(song: Song, startMs: Long) {
+        _currentPositionMs.value = startMs
+        persistPlaybackState()
         val mod = _modSettings.value
         if (player.isLoaded()) {
             val fadeMs = when (_settings.value.audioTransition) {
@@ -516,6 +512,7 @@ class MainViewModel {
     fun seekTo(positionMs: Long) {
         player.seekTo(positionMs)
         _currentPositionMs.value = positionMs
+        persistPlaybackState()
     }
 
     fun skipToNext() {
@@ -561,7 +558,8 @@ class MainViewModel {
         if (!player.applyMod(newModSettings)) {
             // Restretch needed: reload the song at the same position, but only
             // start playing if it was playing before, so a paused user stays paused.
-            player.play(song, newModSettings, player.currentPositionMs(), startPlaying = wasPlaying)
+            val position = if (player.isLoaded()) player.currentPositionMs() else _currentPositionMs.value
+            player.play(song, newModSettings, position, startPlaying = wasPlaying)
         }
     }
 
