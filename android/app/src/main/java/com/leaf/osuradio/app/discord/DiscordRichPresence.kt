@@ -81,7 +81,10 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
         if (next == null) {
             reconnectJob?.cancel()
             lookupJob?.cancel()
-            if (ready) client.clearActivity()
+            if (ready) {
+                if (sentTrack != null) Logger.discord("Clearing activity: nothing is playing")
+                client.clearActivity()
+            }
             sentTrack = null
             return
         }
@@ -105,9 +108,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
             val image = DiscordArtwork.resolve(next.folder)
             if (image == null) Logger.discord("No cover art found for ${next.folder.name}")
             if (next !== track || !ready) return@launch
-            val applicationId = BuildConfig.DISCORD_APP_ID.toLongOrNull()
             val activity = Activity(
-                applicationId = applicationId,
                 name = "osu!radio",
                 activityType = ActivityType.LISTENING,
                 details = fit(next.title),
@@ -115,7 +116,9 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
                 timestamps = ActivityTimestamps(start = next.startMs, end = next.endMs),
                 assets = image?.let { ActivityAssets(largeImage = it, largeText = fit(next.title)) }
             )
+            Logger.discord("Sending activity: ${next.artist} - ${next.title}")
             client.setActivity(activity) { result ->
+                result.onSuccess { Logger.discord("Discord accepted the activity") }
                 result.onFailure { Logger.discord("Failed to set activity: ${it.message}") }
             }
             sentTrack = next
