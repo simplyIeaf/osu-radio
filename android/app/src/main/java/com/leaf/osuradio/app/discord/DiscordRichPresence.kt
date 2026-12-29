@@ -10,7 +10,6 @@ import night.milkyway.antisocialcord.DiscordRpcClient
 import night.milkyway.antisocialcord.api.AbstractRpcEventHandler
 import night.milkyway.antisocialcord.model.Activity
 import night.milkyway.antisocialcord.model.ActivityAssets
-import night.milkyway.antisocialcord.model.ActivityButton
 import night.milkyway.antisocialcord.model.ActivityTimestamps
 import night.milkyway.antisocialcord.model.ActivityType
 import night.milkyway.antisocialcord.model.RpcPayload
@@ -106,8 +105,7 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
                 details = fit(next.title),
                 state = fit(next.artist),
                 timestamps = ActivityTimestamps(start = next.startMs, end = next.endMs),
-                assets = image?.let { ActivityAssets(largeImage = it) },
-                buttons = listOf(ActivityButton("GitHub", "https://github.com/simplyIeaf/osu-radio"))
+                assets = image?.let { ActivityAssets(largeImage = it) }
             )
             client.setActivity(activity)
             sentTrack = next

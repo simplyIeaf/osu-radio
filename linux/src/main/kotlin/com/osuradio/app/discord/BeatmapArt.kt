@@ -4,6 +4,7 @@ import com.osuradio.app.data.NerinyanBeatmapSet
 import com.osuradio.app.network.NerinyanApi
 import com.osuradio.app.utils.OszImporter
 import java.io.File
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -73,11 +74,12 @@ object BeatmapArt {
     }
 
     private fun coverUrl(id: Long, set: NerinyanBeatmapSet?): String {
-        val listed = set?.covers?.list
-            ?.takeIf { it.startsWith("https://assets.ppy.sh/beatmaps/$id/") }
-            ?.replace("/list.jpg", "/list@2x.jpg")
-        val url = listed ?: "https://assets.ppy.sh/beatmaps/$id/covers/list@2x.jpg"
+        val covers = "https://assets.ppy.sh/beatmaps/$id/covers"
         val updated = set?.last_updated.orEmpty().filter { it.isDigit() }
-        return if ('?' in url || updated.isEmpty()) url else "$url?$updated"
+        val version = if (updated.isEmpty()) "" else "?$updated"
+        return "https://wsrv.nl/?url=" + encode("$covers/fullsize.jpg$version") +
+            "&w=512&h=512&fit=cover&a=center&output=jpg&default=" + encode("$covers/list@2x.jpg")
     }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 }

@@ -20,6 +20,7 @@ plugins {
 android {
     namespace = "com.leaf.osuradio"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.leaf.osuradio"
@@ -30,6 +31,13 @@ android {
 
         buildConfigField("String", "APP_VERSION", "\"${versions.getValue("android.version")}\"")
         buildConfigField("String", "DISCORD_APP_ID", "\"${versions.getValue("discord.app_id")}\"")
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {

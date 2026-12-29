@@ -41,7 +41,8 @@ jobs:
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;27.2.12479018"
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

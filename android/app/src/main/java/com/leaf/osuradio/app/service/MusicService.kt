@@ -36,6 +36,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.leaf.osuradio.MainActivity
 import com.leaf.osuradio.R
+import com.leaf.osuradio.audio.ModRenderersFactory
 import com.leaf.osuradio.data.AudioTransition
 import com.leaf.osuradio.data.EqualizerSettings
 import com.leaf.osuradio.data.ModSettings
@@ -238,8 +239,8 @@ class MusicService : MediaLibraryService() {
                 .setUsage(C.USAGE_MEDIA)
                 .build()
 
-            val renderersFactory = DefaultRenderersFactory(this)
-                .setEnableAudioFloatOutput(true)
+            val renderersFactory = ModRenderersFactory(this)
+                .setEnableAudioFloatOutput(false)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
 
             player = ExoPlayer.Builder(this, renderersFactory)
@@ -250,16 +251,7 @@ class MusicService : MediaLibraryService() {
 
             player.repeatMode = Player.REPEAT_MODE_OFF
             // Hand audio decode off to DSP co-processor when idle → better battery life
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .setAudioOffloadPreferences(
-                    TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                        .setAudioOffloadMode(
-                            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-                        )
-                        .build()
-                )
-                .build()
+            setAudioOffload(true)
             player.addListener(playerListener)
             scope.launch {
                 while (true) {
@@ -481,6 +473,7 @@ class MusicService : MediaLibraryService() {
         try {
             modRampJob?.cancel()
             val wasPlaying = player.isPlaying
+            setAudioOffload(modSettings.activeMod == SongMod.NONE)
             when (modSettings.activeMod) {
                 SongMod.WIND_UP   -> startModRamp(1.0f, 1.8f, 45_000L)
                 SongMod.WIND_DOWN -> startModRamp(1.0f, 0.6f, 45_000L)
@@ -494,6 +487,22 @@ class MusicService : MediaLibraryService() {
         } catch (e: Exception) {
             Logger.error(TAG, "Failed to apply mod", e)
         }
+    }
+
+    private fun setAudioOffload(enabled: Boolean) {
+        val mode = if (enabled) {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(
+                TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                    .setAudioOffloadMode(mode)
+                    .build()
+            )
+            .build()
     }
 
     private fun startModRamp(startSpeed: Float, endSpeed: Float, durationMs: Long) {

@@ -554,7 +554,7 @@ class MainViewModel {
         val newModSettings = ModSettings(activeMod = mod, customSpeed = customSpeed)
         _modSettings.value = newModSettings
         val song = _currentSong.value ?: return
-        val wasPlaying = player.isPlaying()
+        val wasPlaying = player.isPlaying() || player.isPreparing()
         if (!player.applyMod(newModSettings)) {
             // Restretch needed: reload the song at the same position, but only
             // start playing if it was playing before, so a paused user stays paused.
