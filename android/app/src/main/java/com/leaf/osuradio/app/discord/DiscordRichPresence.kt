@@ -5,14 +5,8 @@ import com.leaf.osuradio.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import night.milkyway.antisocialcord.DiscordRpcClient
-import night.milkyway.antisocialcord.api.AbstractRpcEventHandler
-import night.milkyway.antisocialcord.model.Activity
-import night.milkyway.antisocialcord.model.ActivityAssets
-import night.milkyway.antisocialcord.model.ActivityTimestamps
-import night.milkyway.antisocialcord.model.ActivityType
-import night.milkyway.antisocialcord.model.RpcPayload
 import java.io.File
 import kotlin.math.abs
 
@@ -26,46 +20,21 @@ data class PresenceTrack(
 )
 
 class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
-    private val client = DiscordRpcClient(context.applicationContext)
-
-    @Volatile private var enabled = false
-    @Volatile private var ready = false
-    @Volatile private var connecting = false
+    private var enabled = false
+    private var created = false
     private var track: PresenceTrack? = null
     private var sentTrack: PresenceTrack? = null
     private var lookupJob: Job? = null
-    private var timeoutJob: Job? = null
-    private var reconnectJob: Job? = null
-
-    init {
-        client.addListener(object : AbstractRpcEventHandler() {
-            override fun onReady(payload: RpcPayload) {
-                scope.launch {
-                    ready = true
-                    connecting = false
-                    timeoutJob?.cancel()
-                    sendCurrent()
-                }
-            }
-
-            override fun onDisconnected(code: Int?) {
-                scope.launch {
-                    ready = false
-                    connecting = false
-                    sentTrack = null
-                    if (enabled && track != null) scheduleReconnect()
-                }
-            }
-        })
-    }
+    private var retryJob: Job? = null
+    private var pumpJob: Job? = null
 
     fun setEnabled(value: Boolean) {
         if (enabled == value) return
         enabled = value
         if (!value) {
-            disconnect()
+            clearPresence()
         } else if (track != null) {
-            connectIfNeeded()
+            sendCurrent()
         }
     }
 
@@ -73,87 +42,80 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
         track = next
         if (!enabled) return
         if (next == null) {
-            reconnectJob?.cancel()
-            lookupJob?.cancel()
-            if (ready) {
-                client.clearActivity()
-            }
-            sentTrack = null
+            clearPresence()
             return
         }
         if (isSame(next, sentTrack)) return
-        if (!ready) {
-            connectIfNeeded()
-            return
-        }
         sendCurrent()
     }
 
     fun shutdown() {
-        disconnect()
+        clearPresence()
+        pumpJob?.cancel()
+        if (created) {
+            NativeDiscord.destroy()
+            created = false
+        }
     }
 
     private fun sendCurrent() {
         val next = track ?: return
+        if (!createIfNeeded()) return
         lookupJob?.cancel()
+        retryJob?.cancel()
         lookupJob = scope.launch {
             val image = DiscordArtwork.resolve(next.folder, next.durationMs)
-            if (next !== track || !ready) return@launch
-            val activity = Activity(
-                name = "osu!radio",
-                activityType = ActivityType.LISTENING,
-                details = fit(next.title),
-                state = fit(next.artist),
-                timestamps = ActivityTimestamps(start = next.startMs, end = next.endMs),
-                assets = image?.let { ActivityAssets(largeImage = it) }
+            if (next !== track || !enabled) return@launch
+            NativeDiscord.update(
+                "osu!radio".toByteArray(),
+                fit(next.title).toByteArray(),
+                fit(next.artist).toByteArray(),
+                next.startMs,
+                next.endMs ?: 0L,
+                image?.let { shorten(it).toByteArray() }
             )
-            client.setActivity(activity)
             sentTrack = next
         }
     }
 
-    private fun connectIfNeeded() {
-        if (ready || connecting) return
-        if (!client.isDiscordInstalled()) {
-            return
+    private fun createIfNeeded(): Boolean {
+        if (!DiscordSocialSdk.isAvailable) return false
+        val id = BuildConfig.DISCORD_APP_ID.toLongOrNull() ?: return false
+        if (!created) {
+            NativeDiscord.create(id)
+            created = true
         }
-        val id = BuildConfig.DISCORD_APP_ID.toLongOrNull()
-        if (id == null) {
-            return
-        }
-        connecting = true
-        try {
-            client.connect(id)
-        } catch (_: Exception) {
-            connecting = false
-            return
-        }
-        timeoutJob?.cancel()
-        timeoutJob = scope.launch {
-            delay(15_000L)
-            if (!ready) {
-                connecting = false
+        startPump()
+        return true
+    }
+
+    private fun startPump() {
+        if (pumpJob?.isActive == true) return
+        pumpJob = scope.launch {
+            while (isActive) {
+                if (NativeDiscord.runCallbacks() == NativeDiscord.FAILED) scheduleRetry()
+                delay(if (enabled && track != null) 250L else 1_000L)
             }
         }
     }
 
-    private fun scheduleReconnect() {
-        reconnectJob?.cancel()
-        reconnectJob = scope.launch {
+    private fun scheduleRetry() {
+        sentTrack = null
+        retryJob?.cancel()
+        retryJob = scope.launch {
             delay(10_000L)
-            if (enabled && track != null && !ready) connectIfNeeded()
+            if (enabled) sendCurrent()
         }
     }
 
-    private fun disconnect() {
-        timeoutJob?.cancel()
-        reconnectJob?.cancel()
+    private fun clearPresence() {
         lookupJob?.cancel()
-        track = null
+        retryJob?.cancel()
         sentTrack = null
-        client.disconnect()
-        ready = false
-        connecting = false
+        if (created) {
+            NativeDiscord.clear()
+            NativeDiscord.runCallbacks()
+        }
     }
 
     private fun isSame(first: PresenceTrack?, second: PresenceTrack?): Boolean {
@@ -164,6 +126,9 @@ class DiscordRichPresence(context: Context, private val scope: CoroutineScope) {
             abs(first.startMs - second.startMs) < 2_000L &&
             abs((first.endMs ?: 0L) - (second.endMs ?: 0L)) < 2_000L
     }
+
+    private fun shorten(url: String): String =
+        if (url.length > 300) url.substringBefore("&default=") else url
 
     private fun fit(value: String): String = value.take(128).padEnd(2, '\u200B')
 }

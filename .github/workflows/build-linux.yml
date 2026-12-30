@@ -2,14 +2,6 @@ name: Build Linux
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - '**'
-    paths-ignore:
-      - '**.txt'
-      - '**.TXT'
-      - '**.md'
-      - '**.MD'
 
 jobs:
   build-linux:

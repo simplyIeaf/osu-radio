@@ -17,6 +17,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val discordSdk = file("libs/discord_partner_sdk.aar")
+
 android {
     namespace = "com.leaf.osuradio"
     compileSdk = 35
@@ -31,6 +33,13 @@ android {
 
         buildConfigField("String", "APP_VERSION", "\"${versions.getValue("android.version")}\"")
         buildConfigField("String", "DISCORD_APP_ID", "\"${versions.getValue("discord.app_id")}\"")
+
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=c++_shared"
+                if (discordSdk.exists()) arguments += "-DDISCORD_SDK=ON"
+            }
+        }
     }
 
     externalNativeBuild {
@@ -78,13 +87,21 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        aidl = true
+        prefab = discordSdk.exists()
     }
 
-
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libc++_shared.so"
+        }
+    }
 }
 
 dependencies {
+    if (discordSdk.exists()) {
+        implementation(files(discordSdk))
+        implementation(libs.androidx.browser)
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

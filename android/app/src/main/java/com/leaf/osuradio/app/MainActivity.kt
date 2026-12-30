@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.leaf.osuradio.data.AnimationStyle
+import com.leaf.osuradio.discord.DiscordSocialSdk
 import com.leaf.osuradio.data.Playlist
 import com.leaf.osuradio.ui.components.MiniPlayer
 import com.leaf.osuradio.ui.screens.DownloadScreen
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DiscordSocialSdk.initialize(this)
 
         if (savedInstanceState == null) handleIncomingIntent(intent)
 

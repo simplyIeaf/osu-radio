@@ -2,14 +2,11 @@ name: Build Android
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - '**'
-    paths-ignore:
-      - '**.txt'
-      - '**.TXT'
-      - '**.md'
-      - '**.MD'
+    inputs:
+      discord_social_sdk:
+        description: 'Discord Social SDK'
+        required: true
+        type: string
 
 jobs:
   build-android:
@@ -51,11 +48,33 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            ~/.gradle/caches
+            ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-android-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
+
+      - name: Download Discord Social SDK
+        run: |
+          set +x
+          url=$(jq -r '.inputs.discord_social_sdk // ""' "$GITHUB_EVENT_PATH" | tr -d '\r\n')
+          if [ -z "$url" ]; then
+            echo "::error::The Discord Social SDK link is empty."
+            exit 1
+          fi
+          echo "::add-mask::$url"
+          archive="$RUNNER_TEMP/discord_social_sdk.zip"
+          if ! printf 'url = "%s"\n' "$url" | curl --config - --fail --silent --location --retry 3 --output "$archive" 2>/dev/null; then
+            echo "::error::Could not download the Discord Social SDK. Check that the link is a working direct download."
+            exit 1
+          fi
+          mkdir -p app/libs
+          if ! unzip -qq -o -j "$archive" '*lib/release/discord_partner_sdk.aar' -d app/libs >/dev/null 2>&1; then
+            rm -f "$archive"
+            echo "::error::The downloaded file is not a zip containing lib/release/discord_partner_sdk.aar."
+            exit 1
+          fi
+          rm -f "$archive"
 
       - name: Decode release keystore
         env:
@@ -130,7 +149,7 @@ jobs:
           echo "### Android build complete" >> "$GITHUB_STEP_SUMMARY"
           echo "- **APK**: \`out/osu-radio-release-${{ steps.version.outputs.app_version }}-${{ github.sha }}.apk\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Remove decoded keystore
+      - name: Remove decoded keystore and SDK
         if: always()
-        run: rm -f keystore/release.keystore
+        run: rm -f keystore/release.keystore app/libs/discord_partner_sdk.aar
 
