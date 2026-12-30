@@ -1,3 +1,4 @@
+
 name: Build Android
 
 on:
@@ -92,7 +93,7 @@ jobs:
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Build Release .APK
+      - name: Build Release APK
         env:
           KEYSTORE_FILE: keystore/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -100,18 +101,39 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Rename .APK
+      - name: Rename APK
         run: |
           mkdir -p ../out
 
-          cp app/build/outputs/apk/release/app-release.apk \
-            "../out/osu-radio-release-${{ steps.version.outputs.app_version }}-${{ github.sha }}.apk"
+          APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
+          APK_DESTINATION="../out/app-debug.apk"
 
-      - name: Upload .APK to draft release
+          if [ ! -s "$APK_SOURCE" ]; then
+            echo "::error::Built APK not found or empty: $APK_SOURCE"
+            exit 1
+          fi
+
+          mv "$APK_SOURCE" "$APK_DESTINATION"
+
+          if [ ! -s "$APK_DESTINATION" ]; then
+            echo "::error::APK rename failed."
+            exit 1
+          fi
+
+          echo ".apk successfully renamed"
+
+      - name: Upload APK to draft release
         env:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
+          APK_PATH="../out/app-debug.apk"
+
+          if [ ! -s "$APK_PATH" ]; then
+            echo "::error::app-debug.apk is missing before release upload."
+            exit 1
+          fi
+
           DRAFTS=$(gh release list \
             --repo "$GITHUB_REPOSITORY" \
             --limit 100 \
@@ -124,32 +146,34 @@ jobs:
             <<< "$DRAFTS")
 
           if [ -z "$TAG" ]; then
-            echo "No draft release found, skipping APK upload."
+            echo "No draft release found, skipping .apk upload."
             exit 0
           fi
 
-          echo "Uploading APK to draft release: $TAG"
+          echo "Uploading .apk to draft release: $TAG"
 
           gh release upload "$TAG" \
-            "../out/osu-radio-release-${APP_VERSION}-${GITHUB_SHA}.apk" \
+            "$APK_PATH" \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
 
-          echo "APK successfully uploaded to draft release."
+          echo "app-debug.apk successfully uploaded to draft release."
 
-      - name: Upload .APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          path: out/osu-radio-release-${{ steps.version.outputs.app_version }}-${{ github.sha }}.apk
+          name: app-debug.apk
+          path: out/app-debug.apk
           archive: false
           retention-days: 30
+          if-no-files-found: error
 
       - name: Summarize build
         run: |
           echo "### Android build complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **APK**: \`out/osu-radio-release-${{ steps.version.outputs.app_version }}-${{ github.sha }}.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **APK:** \`out/app-debug.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Version:** ${{ steps.version.outputs.app_version }}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove decoded keystore and SDK
         if: always()
         run: rm -f keystore/release.keystore app/libs/discord_partner_sdk.aar
-
