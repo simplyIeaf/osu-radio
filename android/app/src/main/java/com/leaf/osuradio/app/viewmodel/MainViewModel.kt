@@ -204,6 +204,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 service.applyMod(_modSettings.value, service.getPlayer().currentPosition)
             }
 
+            service.onModesChanged = {
+                _settings.value = ConfigManager.getSettings()
+                _queue.value = service.allSongs
+            }
+            service.refreshModeButtons()
+
             // Attach listener and push current queue
             service.getPlayer().addListener(playbackListener)
             if (_queue.value.isNotEmpty()) pushQueueToPlayer()
@@ -238,6 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun unbindMusicService() {
         if (serviceBound) {
             musicService?.getPlayer()?.removeListener(playbackListener)
+            musicService?.onModesChanged = null
             getApplication<Application>().unbindService(serviceConnection)
             serviceBound = false
         }
@@ -346,6 +353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.Main) {
                     _settings.value = ConfigManager.getSettings()
                     _playlists.value = ConfigManager.getPlaylists()
+                    musicService?.refreshModeButtons()
                 }
 
                 _loadingMessage.value = "Loading your library..."
@@ -692,6 +700,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         service.applyEqualizerSettings(settings.equalizerSettings)
         service.applyLoudnessSettings(settings.loudnessNormalization, settings.loudnessGainDb)
         service.setDiscordRichPresenceEnabled(settings.discordRichPresence)
+        service.refreshModeButtons()
     }
 
     fun updateUiScale(uiScale: Float) {

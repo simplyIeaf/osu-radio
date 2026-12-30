@@ -1,5 +1,9 @@
 package com.leaf.osuradio.service
 
+import com.leaf.osuradio.utils.ConfigManager
+import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionCommand
+import android.os.Bundle
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -81,11 +85,15 @@ class MusicService : MediaLibraryService() {
     // ── Songs catalogue for Android Auto browsing ──────────────────────────────
     var allSongs: List<Song> = emptyList()
 
+    var onModesChanged: (() -> Unit)? = null
+
     // ── Android Auto library IDs ───────────────────────────────────────────────
     companion object {
         private const val ROOT_ID  = "root"
         private const val SONGS_ID = "songs"
         private const val NOTIFICATION_CHANNEL_ID = "osu_radio_playback"
+        private const val ACTION_SHUFFLE = "com.leaf.osuradio.SHUFFLE"
+        private const val ACTION_REPEAT = "com.leaf.osuradio.REPEAT"
     }
 
     inner class LocalBinder : Binder() {
@@ -162,6 +170,34 @@ class MusicService : MediaLibraryService() {
                     .setIsPlayable(false)
                     .build()
             ).build()
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                .buildUpon()
+                .add(SessionCommand(ACTION_SHUFFLE, Bundle.EMPTY))
+                .add(SessionCommand(ACTION_REPEAT, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .setCustomLayout(modeButtons())
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                ACTION_SHUFFLE -> toggleShuffleFromControls()
+                ACTION_REPEAT -> toggleRepeatFromControls()
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -273,7 +309,7 @@ class MusicService : MediaLibraryService() {
                 .build()
 
             val notificationProvider = PlaybackNotificationProvider(this, NOTIFICATION_CHANNEL_ID).apply {
-                setSmallIcon(R.mipmap.ic_launcher)
+                setSmallIcon(R.drawable.ic_notification)
             }
             setMediaNotificationProvider(notificationProvider)
             mediaLibrarySession?.let { addSession(it) }
@@ -402,6 +438,60 @@ class MusicService : MediaLibraryService() {
     fun seekTo(ms: Long) { player.seekTo(ms) }
 
     fun setShuffleMode(enabled: Boolean) { player.shuffleModeEnabled = enabled }
+    @OptIn(UnstableApi::class)
+    private fun modeButtons(): ImmutableList<CommandButton> {
+        val settings = ConfigManager.getSettings()
+        val shuffle = CommandButton.Builder(
+            if (settings.shuffle) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF
+        )
+            .setSessionCommand(SessionCommand(ACTION_SHUFFLE, Bundle.EMPTY))
+            .setDisplayName(if (settings.shuffle) "Shuffle on" else "Shuffle off")
+            .build()
+        val repeat = CommandButton.Builder(
+            when (settings.repeat) {
+                RepeatMode.NONE -> CommandButton.ICON_REPEAT_OFF
+                RepeatMode.ALL -> CommandButton.ICON_REPEAT_ALL
+                RepeatMode.ONE -> CommandButton.ICON_REPEAT_ONE
+            }
+        )
+            .setSessionCommand(SessionCommand(ACTION_REPEAT, Bundle.EMPTY))
+            .setDisplayName("Repeat")
+            .build()
+        return ImmutableList.of(shuffle, repeat)
+    }
+
+    @OptIn(UnstableApi::class)
+    fun refreshModeButtons() {
+        mediaLibrarySession?.setCustomLayout(modeButtons())
+    }
+
+    private fun toggleShuffleFromControls() {
+        val settings = ConfigManager.getSettings()
+        val enabled = !settings.shuffle
+        if (enabled && allSongs.isNotEmpty()) {
+            val currentId = player.currentMediaItem?.mediaId
+            val current = allSongs.filter { it.id == currentId }
+            val reshuffled = current + allSongs.filter { it.id != currentId }.shuffled()
+            setQueuePreservingPosition(reshuffled, 0, player.currentPosition)
+        }
+        ConfigManager.saveSettings(settings.copy(shuffle = enabled))
+        refreshModeButtons()
+        onModesChanged?.invoke()
+    }
+
+    private fun toggleRepeatFromControls() {
+        val settings = ConfigManager.getSettings()
+        val next = when (settings.repeat) {
+            RepeatMode.NONE -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.NONE
+        }
+        setRepeatMode(next)
+        ConfigManager.saveSettings(settings.copy(repeat = next))
+        refreshModeButtons()
+        onModesChanged?.invoke()
+    }
+
     fun setRepeatMode(mode: RepeatMode) {
         player.repeatMode = when (mode) {
             RepeatMode.NONE -> Player.REPEAT_MODE_OFF
@@ -661,6 +751,11 @@ private class PlaybackNotificationProvider(
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
                 .setDisplayName("Next")
                 .build()
-        )
+        ).let { transport ->
+            ImmutableList.builder<CommandButton>()
+                .addAll(transport)
+                .addAll(mediaButtonPreferences.filter { it.sessionCommand != null })
+                .build()
+        }
     }
 }

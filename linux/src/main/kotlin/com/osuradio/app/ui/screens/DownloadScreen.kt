@@ -1,5 +1,7 @@
 package com.osuradio.app.ui.screens
 
+import com.osuradio.app.ui.components.osuCard
+import com.osuradio.app.ui.components.SearchRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -105,51 +107,23 @@ fun DownloadScreen(viewModel: MainViewModel) {
             }
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = searchQuery.value,
-                onValueChange = { viewModel.setDownloadSearchQuery(it) },
-                placeholder = { Text("Search beatmaps...") },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(24.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.value.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setDownloadSearchQuery("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true
-            )
-            IconButton(onClick = { showSortSheet = true }) {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "Sort and filter",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
+        SearchRow(
+            value = searchQuery.value,
+            onValueChange = { viewModel.setDownloadSearchQuery(it) },
+            placeholder = "Search beatmaps...",
+            onFilters = { showSortSheet = true },
+            filterDescription = "Sort and filter",
+            filterTint = MaterialTheme.colorScheme.primary
+        )
 
         if (results.value.isEmpty() && !loading.value) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     "No beatmaps found",
                     style = MaterialTheme.typography.bodyLarge,
@@ -161,7 +135,11 @@ fun DownloadScreen(viewModel: MainViewModel) {
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 itemsIndexed(results.value, key = { _, set -> set.id }) { _, set ->
                     BeatmapSetCard(
@@ -218,8 +196,7 @@ private fun BeatmapSetCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .osuCard()
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

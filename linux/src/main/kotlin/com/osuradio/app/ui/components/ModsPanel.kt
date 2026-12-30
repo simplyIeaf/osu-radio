@@ -73,7 +73,7 @@ fun ModsPanel(
             ExposedDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
             ) {
                 SongMod.entries.forEach { mod ->
                     DropdownMenuItem(

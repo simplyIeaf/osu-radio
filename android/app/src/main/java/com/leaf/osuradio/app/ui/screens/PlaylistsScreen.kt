@@ -159,45 +159,52 @@ fun PlaylistsScreen(
                         filterDescription = "Sort and filter playlists"
                     )
 
-                    if (filteredPlaylists.isEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FolderOpen,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-                            Text(
-                                text = if (playlistSearch.isNotEmpty()) "No playlists found"
-                                else "No playlists yet",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(filteredPlaylists, key = { it.id }) { playlist ->
-                                val songs = viewModel.getSongsForPlaylist(playlist)
-                                PlaylistCard(
-                                    playlist = playlist,
-                                    songs = songs,
-                                    selected = playlist.id == selectedPlaylistId,
-                                    onOpen = { selectedPlaylistId = playlist.id },
-                                    onDelete = {
-                                        viewModel.deletePlaylist(playlist.id)
-                                        if (selectedPlaylistId == playlist.id) selectedPlaylistId = null
-                                    },
-                                    onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 8.dp)
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        if (filteredPlaylists.isEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FolderOpen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                    modifier = Modifier.padding(bottom = 12.dp)
                                 )
+                                Text(
+                                    text = if (playlistSearch.isNotEmpty()) "No playlists found"
+                                    else "No playlists yet",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(filteredPlaylists, key = { it.id }) { playlist ->
+                                    val songs = viewModel.getSongsForPlaylist(playlist)
+                                    PlaylistCard(
+                                        playlist = playlist,
+                                        songs = songs,
+                                        selected = playlist.id == selectedPlaylistId,
+                                        onOpen = { selectedPlaylistId = playlist.id },
+                                        onDelete = {
+                                            viewModel.deletePlaylist(playlist.id)
+                                            if (selectedPlaylistId == playlist.id) selectedPlaylistId = null
+                                        },
+                                        onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -258,7 +265,13 @@ fun PlaylistsScreen(
                     filterDescription = "Sort and filter playlists"
                 )
 
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
                     if (filteredPlaylists.isEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxSize(),

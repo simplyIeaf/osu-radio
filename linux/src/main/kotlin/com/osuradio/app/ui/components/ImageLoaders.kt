@@ -129,3 +129,7 @@ fun OsuImage(
         )
     }
 }
+
+internal fun preloadImage(model: String) {
+    loadImageBitmap(model, 256)
+}

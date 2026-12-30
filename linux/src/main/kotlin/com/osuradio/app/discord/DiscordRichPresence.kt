@@ -1,5 +1,6 @@
 package com.osuradio.app.discord
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.osuradio.app.BuildConfig
 import kotlinx.coroutines.CoroutineScope
@@ -136,6 +137,12 @@ class DiscordRichPresence(
                 add("timestamps", JsonObject().apply {
                     addProperty("start", track.startMs)
                     track.endMs?.let { addProperty("end", it) }
+                })
+                add("buttons", JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("label", "GitHub")
+                        addProperty("url", "https://github.com/simplyIeaf/osu-radio")
+                    })
                 })
                 if (image != null) {
                     add("assets", JsonObject().apply {

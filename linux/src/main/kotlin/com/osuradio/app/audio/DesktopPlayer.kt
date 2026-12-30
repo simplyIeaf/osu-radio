@@ -419,6 +419,7 @@ class DesktopPlayer(
         rampJob?.cancel()
         rampJob = scope.launch {
             repeat(60) { i ->
+                while (!isPlaying()) delay(200)
                 delay(45_000L / 60)
                 val fraction = (i + 1) / 60f
                 synchronized(lock) {

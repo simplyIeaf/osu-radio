@@ -1,5 +1,6 @@
 package com.leaf.osuradio.ui.screens
 
+import androidx.compose.ui.unit.sp
 import com.leaf.osuradio.ui.components.AppBackground
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
@@ -193,13 +194,12 @@ fun PlayerScreen(
                             Spacer(modifier = Modifier.height(28.dp))
                             Text(
                                 text = song.title,
-                                style = MaterialTheme.typography.headlineSmall,
+                                style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 28.sp),
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = song.artist,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -305,13 +305,12 @@ fun PlayerScreen(
 
                     Text(
                         text = song.title,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(lineHeight = 26.sp),
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = song.artist,
                         style = MaterialTheme.typography.bodyLarge,

@@ -2,22 +2,54 @@ name: "CodeQL Advanced"
 
 on:
   push:
-    branches: [ "main" ]
-    paths-ignore:
-      - '**/*.md'
-      - '**/*.txt'
+    branches: ["main"]
+    paths:
+      - "android/**"
+      - "linux/**"
+
   pull_request:
-    branches: [ "main" ]
-    paths-ignore:
-      - '**/*.md'
-      - '**/*.txt'
-  schedule:
-    - cron: '00 22 * * 6'
+    branches: ["main"]
+    paths:
+      - "android/**"
+      - "linux/**"
+
+permissions:
+  contents: read
+  pull-requests: read
 
 jobs:
+  detect-changes:
+    name: Detect changed projects
+    runs-on: ubuntu-latest
+
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+      linux: ${{ steps.filter.outputs.linux }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Detect Android and/or Linux changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            android:
+              - 'android/**'
+            linux:
+              - 'linux/**'
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: detect-changes
+
+    if: |
+      needs.detect-changes.outputs.android == 'true' ||
+      needs.detect-changes.outputs.linux == 'true'
+
     runs-on: ubuntu-latest
+
     permissions:
       security-events: write
       packages: read
@@ -44,39 +76,52 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
 
       - name: Set up Java 17
-        if: matrix.language == 'java-kotlin'
+        if: |
+          matrix.language == 'java-kotlin' &&
+          needs.detect-changes.outputs.android == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        if: matrix.language == 'java-kotlin'
+        if: |
+          matrix.language == 'java-kotlin' &&
+          needs.detect-changes.outputs.android == 'true'
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK components
-        if: matrix.language == 'java-kotlin'
+        if: |
+          matrix.language == 'java-kotlin' &&
+          needs.detect-changes.outputs.android == 'true'
         run: |
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
       - name: Build Android project
-        if: matrix.language == 'java-kotlin'
+        if: |
+          matrix.language == 'java-kotlin' &&
+          needs.detect-changes.outputs.android == 'true'
         run: |
           chmod +x android/gradlew
           cd android
           ./gradlew --no-daemon :app:compileDebugKotlin
 
+      # Linux build
       - name: Set up Java 21
-        if: matrix.language == 'java-kotlin'
+        if: |
+          matrix.language == 'java-kotlin' &&
+          needs.detect-changes.outputs.linux == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Build Linux project
-        if: matrix.language == 'java-kotlin'
+        if: |
+          matrix.language == 'java-kotlin' &&
+          needs.detect-changes.outputs.linux == 'true'
         run: |
           chmod +x linux/gradlew
           cd linux
@@ -86,3 +131,4 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+
