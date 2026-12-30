@@ -1,13 +1,12 @@
 package com.leaf.osuradio.ui.screens
 
+import com.leaf.osuradio.ui.components.AppBackground
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,21 +22,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.MusicNote
@@ -61,7 +55,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -74,8 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -104,12 +95,10 @@ fun PlayerScreen(
     val currentPositionMs = viewModel.currentPositionMs.collectAsState()
     val settings = viewModel.settings.collectAsState()
     val modSettings = viewModel.modSettings.collectAsState()
-    val queue = viewModel.queue.collectAsState()
     val sleepTimerEndAtMs = viewModel.sleepTimerEndAtMs.collectAsState()
 
     var showMods by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
-    var showQueue by remember { mutableStateOf(false) }
     val playInteraction = remember { MutableInteractionSource() }
     val playPressed by playInteraction.collectIsPressedAsState()
     val playScale by animateFloatAsState(
@@ -121,39 +110,22 @@ fun PlayerScreen(
         label = "play_scale"
     )
     val modsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val queueSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
 
     val song = currentSong.value ?: return
 
-    val bgColor by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.background,
-        animationSpec = tween(600),
-        label = "bg"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        bgColor,
-                        bgColor
-                    )
-                )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AppBackground()
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
             val isWide = minOf(maxWidth, maxHeight) >= 600.dp
 
             if (isWide) {
                 // ── Tablet / large screen: Spotify-style desktop layout ──────────
-                val panelWidth = 320.dp
-                val contentWidth = (maxWidth - panelWidth).coerceAtLeast(0.dp)
-                val artSide = minOf(contentWidth * 0.5f, maxHeight * 0.5f, 440.dp).coerceAtLeast(140.dp)
+                val artSide = minOf(maxWidth * 0.5f, maxHeight * 0.5f, 440.dp).coerceAtLeast(140.dp)
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Top bar
@@ -252,18 +224,6 @@ fun PlayerScreen(
                                 playScale = playScale
                             )
                         }
-
-                        VerticalDivider(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .width(1.dp),
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                        )
-                        UpNextPanel(
-                            queue = queue.value,
-                            currentSongId = song.id,
-                            onPlayIndex = viewModel::playQueueIndex
-                        )
                     }
                 }
             } else {
@@ -303,13 +263,6 @@ fun PlayerScreen(
                                 )
                             }
                             Row {
-                                IconButton(onClick = { showQueue = true }) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.QueueMusic,
-                                        contentDescription = "Queue",
-                                        tint = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
                                 IconButton(onClick = {
                                     if (sleepTimerEndAtMs.value != null) {
                                         viewModel.cancelSleepTimer()
@@ -399,34 +352,6 @@ fun PlayerScreen(
             ModsPanel(
                 modSettings = modSettings.value,
                 onModChanged = { mod, speed -> viewModel.applyMod(mod, speed) }
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-
-    if (showQueue) {
-        ModalBottomSheet(
-            onDismissRequest = { showQueue = false },
-            sheetState = queueSheetState,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Text(
-                text = "Up Next",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
-            )
-            UpNextList(
-                queue = queue.value,
-                currentSongId = song.id,
-                onPlayIndex = { index ->
-                    viewModel.playQueueIndex(index)
-                    showQueue = false
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
             )
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -659,115 +584,6 @@ private fun ArtBox(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(80.dp)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpNextPanel(
-    queue: List<Song>,
-    currentSongId: String?,
-    onPlayIndex: (Int) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .width(320.dp)
-            .fillMaxHeight()
-            .padding(vertical = 16.dp, horizontal = 8.dp)
-    ) {
-        Text(
-            text = "Up Next",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
-        )
-        UpNextList(
-            queue = queue,
-            currentSongId = currentSongId,
-            onPlayIndex = onPlayIndex,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun UpNextList(
-    queue: List<Song>,
-    currentSongId: String?,
-    onPlayIndex: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (queue.isEmpty()) {
-        Box(
-            modifier = modifier.padding(vertical = 32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Queue is empty",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    } else {
-        LazyColumn(
-            modifier = modifier,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            itemsIndexed(queue, key = { _, item -> item.id }) { index, item ->
-                val isCurrent = item.id == currentSongId
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            else Color.Transparent
-                        )
-                        .clickable { onPlayIndex(index) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isCurrent) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = "Now playing",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    } else {
-                        Text(
-                            text = (index + 1).toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(start = 12.dp)
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isCurrent)
-                                MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = item.artist,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
             }
         }
     }

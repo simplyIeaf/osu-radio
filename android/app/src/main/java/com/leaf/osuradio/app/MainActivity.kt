@@ -1,5 +1,8 @@
 package com.leaf.osuradio
 
+import androidx.compose.ui.graphics.Color
+import com.leaf.osuradio.ui.components.BottomBar
+import com.leaf.osuradio.ui.components.AppBackground
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -41,9 +44,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -198,6 +198,7 @@ fun MainApp(
 ) {
     val isLoading = viewModel.isLoading.collectAsState()
     val loadingMessage = viewModel.loadingMessage.collectAsState()
+    val loadingProgress = viewModel.loadingProgress.collectAsState()
     val currentSong = viewModel.currentSong.collectAsState()
     val isPlaying = viewModel.isPlaying.collectAsState()
     val currentPositionMs = viewModel.currentPositionMs.collectAsState()
@@ -266,7 +267,7 @@ fun MainApp(
     }
 
     if (isLoading.value) {
-        LoadingScreen(message = loadingMessage.value)
+        LoadingScreen(message = loadingMessage.value, progress = loadingProgress.value)
         return
     }
 
@@ -319,6 +320,7 @@ fun MainApp(
             )
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                AppBackground()
                 val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
                 if (isTablet) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -410,31 +412,15 @@ fun MainApp(
                                         onClick = { showPlayer = true }
                                     )
                                 }
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp
-                                ) {
-                                    tabs.forEachIndexed { index, tab ->
-                                        NavigationBarItem(
-                                            selected = selectedTab == index,
-                                            onClick = {
-                                                selectedTab = index
-                                            },
-                                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        )
-                                    }
-                                }
+                                BottomBar(
+                                    items = tabs.map { it.label to it.icon },
+                                    selectedIndex = selectedTab,
+                                    onSelect = { selectedTab = it }
+                                )
                             }
                         },
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onBackground
                     ) { innerPadding ->
                         Box(
                             modifier = Modifier

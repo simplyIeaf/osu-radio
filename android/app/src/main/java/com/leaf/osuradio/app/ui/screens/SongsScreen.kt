@@ -1,5 +1,7 @@
 package com.leaf.osuradio.ui.screens
 
+import com.leaf.osuradio.ui.components.osuCard
+import com.leaf.osuradio.ui.components.SearchRow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -137,49 +139,13 @@ fun SongsScreen(
             }
         )
 
-        // Search + Sort/filter row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = searchQuery.value,
-                onValueChange = { viewModel.setSearchQuery(it) },
-                placeholder = { Text("Search songs or artists...") },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(24.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.value.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setSearchQuery("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true
-            )
-            IconButton(onClick = { showFiltersMenu = true }) {
-                Icon(
-                    imageVector = Icons.Filled.Tune,
-                    contentDescription = "Sort and filter songs",
-                    tint = Color.White
-                )
-            }
-        }
+        SearchRow(
+            value = searchQuery.value,
+            onValueChange = { viewModel.setSearchQuery(it) },
+            placeholder = "Search songs or artists...",
+            onFilters = { showFiltersMenu = true },
+            filterDescription = "Sort and filter songs"
+        )
 
         if (displayedSongs.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -204,7 +170,7 @@ fun SongsScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         state = gridState,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize()
@@ -244,8 +210,8 @@ fun SongsScreen(
                 } else {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(displayedSongs, key = { it.id }) { song ->
@@ -398,7 +364,7 @@ private fun SongTile(
 
     val containerColor by animateColorAsState(
         targetValue = if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-        else MaterialTheme.colorScheme.surfaceVariant,
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
         animationSpec = tween(250),
         label = "tile_container_color"
     )
@@ -417,11 +383,7 @@ private fun SongTile(
                 scaleX = scale
                 scaleY = scale
             }
-            .background(
-                color = containerColor,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clip(RoundedCornerShape(12.dp))
+            .osuCard(fill = containerColor)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onClick() },

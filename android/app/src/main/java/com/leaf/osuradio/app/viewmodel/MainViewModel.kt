@@ -1,5 +1,15 @@
 package com.leaf.osuradio.viewmodel
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import coil.request.ImageRequest
+import coil.imageLoader
+import android.os.SystemClock
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -44,6 +54,11 @@ data class UpdatePrompt(val latestVersion: String, val apkUrl: String)
 
 data class ReleaseNotesPrompt(val version: String, val notes: String)
 
+private const val MIN_LOADING_MS = 5_000L
+private const val PLAYER_TIMEOUT_MS = 10_000L
+private const val MAX_PRELOADED_COVERS = 300
+private const val COVER_SIZE_PX = 200
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val TAG = "MainViewModel"
 
@@ -73,6 +88,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _loadingMessage   = MutableStateFlow("Starting osu!radio...")
     val loadingMessage: StateFlow<String> = _loadingMessage.asStateFlow()
+
+    private val _loadingProgress  = MutableStateFlow(0f)
+    val loadingProgress: StateFlow<Float> = _loadingProgress.asStateFlow()
+    private var loadingJob: Job? = null
 
     private val _searchQuery      = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -296,26 +315,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ── Initialisation ────────────────────────────────────────────────────────
 
     fun initialize(context: Context) {
-        if (!_isLoading.value) return
-        viewModelScope.launch(Dispatchers.IO) {
+        if (!_isLoading.value || loadingJob?.isActive == true) return
+        loadingJob = viewModelScope.launch(Dispatchers.IO) {
+            val startedAt = SystemClock.elapsedRealtime()
+            var ceiling = 0f
+            var target = 0f
+            fun report(value: Float) {
+                target = value
+            }
+            val ticker = launch {
+                while (isActive) {
+                    val paced = (SystemClock.elapsedRealtime() - startedAt) / MIN_LOADING_MS.toFloat()
+                    ceiling = minOf(target, paced * 0.98f).coerceAtLeast(ceiling)
+                    _loadingProgress.value = ceiling
+                    delay(100L)
+                }
+            }
+            var loaded = false
             try {
                 val osuRadioDir = SongScanner.getOsuRadioDir()
                 Logger.init(osuRadioDir)
                 ConfigManager.init(osuRadioDir)
 
                 _loadingMessage.value = "Loading your settings..."
+                report(0.1f)
                 withContext(Dispatchers.Main) {
                     _settings.value = ConfigManager.getSettings()
                     _playlists.value = ConfigManager.getPlaylists()
                 }
 
                 _loadingMessage.value = "Loading your library..."
+                report(0.25f)
                 val existingSongs = SongScanner.loadAlreadyScannedSongs(context)
+                report(0.5f)
                 val newSongs: List<Song>
                 if (_settings.value.syncWithOsuDroid) {
                     _loadingMessage.value = "Syncing with osu!droid..."
+                    var syncProgress = 0.5f
                     newSongs = SongScanner.scanAndCopySongs(context) { progress ->
                         _loadingMessage.value = progress
+                        syncProgress += (0.65f - syncProgress) * 0.02f
+                        report(syncProgress)
                     }
                 } else {
                     newSongs = emptyList()
@@ -326,18 +366,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 newSongs.forEach { allSongsMap[it.id] = it }
                 val allSongs = allSongsMap.values.toList().sortedBy { it.artist }
 
+                _loadingMessage.value = "Loading cover art..."
+                report(0.65f)
+                preloadCovers(context, allSongs) { fraction -> report(0.65f + 0.25f * fraction) }
+
                 _loadingMessage.value = "Preparing your player..."
                 withContext(Dispatchers.Main) {
                     _songs.value = allSongs
                     setQueueAndPush(allSongs)
-                    _isLoading.value = false
-                    checkAppUpdated(context)
                 }
-                if (_settings.value.autoCheckUpdates) checkForUpdate(context)
+                report(0.92f)
+                withTimeoutOrNull(PLAYER_TIMEOUT_MS) {
+                    while (musicService == null) delay(50L)
+                }
+                loaded = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Logger.error(TAG, "Initialization failed", e)
-                withContext(Dispatchers.Main) { _isLoading.value = false }
             }
+            report(1f)
+            delay((MIN_LOADING_MS - (SystemClock.elapsedRealtime() - startedAt)).coerceAtLeast(0L))
+            ticker.cancelAndJoin()
+            _loadingProgress.value = 1f
+            delay(350L)
+            withContext(Dispatchers.Main) {
+                _isLoading.value = false
+                if (loaded) checkAppUpdated(context)
+            }
+            if (loaded && _settings.value.autoCheckUpdates) checkForUpdate(context)
+        }
+    }
+
+    private suspend fun preloadCovers(context: Context, songs: List<Song>, onProgress: (Float) -> Unit) {
+        val covers = songs.mapNotNull { it.imagePath }.distinct().take(MAX_PRELOADED_COVERS)
+        var done = 0
+        covers.chunked(8).forEach { chunk ->
+            coroutineScope {
+                chunk.map { path ->
+                    async {
+                        context.imageLoader.execute(
+                            ImageRequest.Builder(context).data(path).size(COVER_SIZE_PX).build()
+                        )
+                    }
+                }.awaitAll()
+            }
+            done += chunk.size
+            onProgress(done.toFloat() / covers.size)
         }
     }
 

@@ -56,6 +56,11 @@ Java_com_leaf_osuradio_discord_NativeDiscord_update(
         activity.SetAssets(assets);
     }
 
+    discordpp::ActivityButton button;
+    button.SetLabel("GitHub");
+    button.SetUrl("https://github.com/simplyIeaf/osu-radio");
+    activity.AddButton(button);
+
     const int request = ++generation;
     status = 0;
     client->UpdateRichPresence(activity, [request](discordpp::ClientResult result) {

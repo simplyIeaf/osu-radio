@@ -1,5 +1,7 @@
 package com.leaf.osuradio.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import com.leaf.osuradio.ui.components.SearchRow
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -147,11 +149,12 @@ fun PlaylistsScreen(
                         }
                     }
 
-                    PlaylistSearchField(
+                    SearchRow(
                         value = playlistSearch,
                         onValueChange = { playlistSearch = it },
+                        placeholder = "Search playlists...",
                         onFilters = { showFiltersMenu = true },
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        filterDescription = "Sort and filter playlists"
                     )
 
                     if (filteredPlaylists.isEmpty()) {
@@ -245,11 +248,12 @@ fun PlaylistsScreen(
                     subtitle = "${playlists.value.size} ${if (playlists.value.size == 1) "playlist" else "playlists"}"
                 )
 
-                PlaylistSearchField(
+                SearchRow(
                     value = playlistSearch,
                     onValueChange = { playlistSearch = it },
+                    placeholder = "Search playlists...",
                     onFilters = { showFiltersMenu = true },
-                    modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)
+                    filterDescription = "Sort and filter playlists"
                 )
 
                 Box(modifier = Modifier.weight(1f)) {
@@ -278,7 +282,7 @@ fun PlaylistsScreen(
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(2),
                                 state = gridState,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize()
@@ -296,7 +300,7 @@ fun PlaylistsScreen(
                             }
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(filteredPlaylists, key = { it.id }) { playlist ->
@@ -317,10 +321,17 @@ fun PlaylistsScreen(
                         onClick = { showCreateDialog = true },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(20.dp),
+                            .padding(end = 17.dp, bottom = 22.dp)
+                            .size(65.dp),
+                        shape = RoundedCornerShape(18.dp),
                         containerColor = MaterialTheme.colorScheme.primary
                     ) {
-                        Icon(Icons.Filled.Add, "Create playlist", tint = MaterialTheme.colorScheme.onPrimary)
+                        Icon(
+                            Icons.Filled.Add,
+                            "Create playlist",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(30.dp)
+                        )
                     }
                 }
             }
@@ -434,55 +445,6 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun PlaylistSearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    onFilters: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = { Text("Search playlists...") },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(24.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            leadingIcon = {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            trailingIcon = {
-                if (value.isNotEmpty()) {
-                    IconButton(onClick = { onValueChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true
-        )
-        IconButton(onClick = onFilters) {
-            Icon(
-                imageVector = Icons.Filled.Tune,
-                contentDescription = "Sort and filter playlists",
-                tint = Color.White
-            )
-        }
-    }
-}
-
-@Composable
 private fun PlaylistCard(
     playlist: Playlist,
     songs: List<Song>,
@@ -522,6 +484,7 @@ private fun PlaylistCard(
                 onClick = onOpen
             ),
         shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
             else MaterialTheme.colorScheme.surfaceVariant
@@ -530,7 +493,7 @@ private fun PlaylistCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 9.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Cover art — show first song's image, or nothing if playlist is empty
@@ -542,7 +505,7 @@ private fun PlaylistCard(
                         contentDescription = "Playlist cover",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(60.dp)
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(8.dp))
                     )
@@ -550,7 +513,7 @@ private fun PlaylistCard(
                     // Songs exist but none have a cover — show music note placeholder
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(60.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .then(
                                 Modifier.clickable(enabled = false, onClick = {})

@@ -1,5 +1,11 @@
 package com.leaf.osuradio.ui.screens
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
@@ -50,12 +56,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -124,33 +127,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             title = "Settings",
             subtitle = "Customize your experience"
         )
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = Color.White,
-            indicator = {
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTab),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                    text = {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
+        SettingsTabs(tabs = tabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
         Box(modifier = Modifier.weight(1f)) {
             AnimatedContent(
                 targetState = selectedTab,
@@ -194,6 +171,54 @@ fun SettingsScreen(viewModel: MainViewModel) {
 }
 
 @Composable
+private fun SettingsTabs(tabs: List<SettingsTabSpec>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            val tabWidth = maxWidth / tabs.size
+            val indicatorWidth = tabWidth * 0.86f
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIndex + (tabWidth - indicatorWidth) / 2,
+                label = "settings_indicator"
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { index, tab ->
+                    val selected = index == selectedIndex
+                    val color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(66.dp)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) }),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = color,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = indicatorOffset)
+                    .width(indicatorWidth)
+                    .height(3.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    }
+}
+
+@Composable
 private fun GeneralSettingsTab(viewModel: MainViewModel) {
     val settings = viewModel.settings.collectAsState()
     val assets = LocalContext.current.assets
@@ -206,7 +231,7 @@ private fun GeneralSettingsTab(viewModel: MainViewModel) {
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -356,7 +381,7 @@ private fun AudioSettingsTab(viewModel: MainViewModel) {
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -478,7 +503,7 @@ private fun AdvancedSettingsTab(viewModel: MainViewModel) {
     val settings = viewModel.settings.collectAsState()
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -486,7 +511,7 @@ private fun AdvancedSettingsTab(viewModel: MainViewModel) {
                 Button(
                     onClick = { viewModel.syncSongs(context) },
                     enabled = !isSyncing.value,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Sync,
@@ -518,7 +543,7 @@ private fun AdvancedSettingsTab(viewModel: MainViewModel) {
 private fun AboutTab() {
     val context = LocalContext.current
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -563,12 +588,13 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text   = title,
-                style  = MaterialTheme.typography.titleMedium,
+                style  = MaterialTheme.typography.titleLarge,
                 color  = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(bottom = 12.dp)

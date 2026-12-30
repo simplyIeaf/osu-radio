@@ -1,5 +1,7 @@
 package com.leaf.osuradio.ui.screens
 
+import com.leaf.osuradio.ui.components.osuCard
+import com.leaf.osuradio.ui.components.SearchRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,48 +108,14 @@ fun DownloadScreen(viewModel: MainViewModel) {
             }
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = searchQuery.value,
-                onValueChange = { viewModel.setDownloadSearchQuery(it) },
-                placeholder = { Text("Search beatmaps...") },
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(24.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.value.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.setDownloadSearchQuery("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true
-            )
-            IconButton(onClick = { showSortSheet = true }) {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = "Sort and filter",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
+        SearchRow(
+            value = searchQuery.value,
+            onValueChange = { viewModel.setDownloadSearchQuery(it) },
+            placeholder = "Search beatmaps...",
+            onFilters = { showSortSheet = true },
+            filterDescription = "Sort and filter",
+            filterTint = MaterialTheme.colorScheme.primary
+        )
 
         if (results.value.isEmpty() && !loading.value) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -160,8 +128,8 @@ fun DownloadScreen(viewModel: MainViewModel) {
         } else {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 itemsIndexed(results.value, key = { _, set -> set.id }) { _, set ->
@@ -219,9 +187,8 @@ private fun BeatmapSetCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(10.dp),
+            .osuCard()
+            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -253,7 +220,7 @@ private fun BeatmapSetCard(
         ) {
             Text(
                 text = set.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
