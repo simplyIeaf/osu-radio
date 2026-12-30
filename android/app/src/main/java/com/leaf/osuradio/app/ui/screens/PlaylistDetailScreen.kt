@@ -169,7 +169,7 @@ fun PlaylistDetailScreen(
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(songs, key = { it.id }) { song ->
                     PlaylistSongRow(
@@ -319,7 +319,7 @@ internal fun PlaylistDetailPane(
                         .fillMaxWidth()
                         .weight(1f),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     items(songs, key = { it.id }) { song ->
                         PlaylistSongRow(
@@ -408,14 +408,14 @@ private fun PlaylistSongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .osuCard()
+            .osuCard(shape = RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(44.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {

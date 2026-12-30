@@ -148,7 +148,13 @@ fun SongsScreen(
         )
 
         if (displayedSongs.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.Filled.FolderOpen,
@@ -165,12 +171,18 @@ fun SongsScreen(
                 }
             }
         } else {
-            Box(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
                 if (settings.value.showAsRaster) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         state = gridState,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize()
@@ -210,8 +222,8 @@ fun SongsScreen(
                 } else {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(displayedSongs, key = { it.id }) { song ->
@@ -284,7 +296,7 @@ fun SongsScreen(
                 ExposedDropdownMenu(
                     expanded = filtersExpanded,
                     onDismissRequest = { filtersExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     DropdownMenuItem(
                         text = { Text("A-Z", style = MaterialTheme.typography.bodyMedium) },
@@ -364,7 +376,7 @@ private fun SongTile(
 
     val containerColor by animateColorAsState(
         targetValue = if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
+        else MaterialTheme.colorScheme.surfaceVariant,
         animationSpec = tween(250),
         label = "tile_container_color"
     )
@@ -432,6 +444,7 @@ private fun SongTile(
             text = song.title,
             style = MaterialTheme.typography.titleSmall,
             color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp)
@@ -473,7 +486,7 @@ private fun SongContextMenu(
     DropdownMenu(
         expanded = true,
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
         DropdownMenuItem(
             text = { Text("Play") },

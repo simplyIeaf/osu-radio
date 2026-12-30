@@ -1,7 +1,9 @@
 package com.leaf.osuradio
 
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBar
 import androidx.compose.ui.graphics.Color
-import com.leaf.osuradio.ui.components.BottomBar
 import com.leaf.osuradio.ui.components.AppBackground
 import android.Manifest
 import android.content.Intent
@@ -412,11 +414,28 @@ fun MainApp(
                                         onClick = { showPlayer = true }
                                     )
                                 }
-                                BottomBar(
-                                    items = tabs.map { it.label to it.icon },
-                                    selectedIndex = selectedTab,
-                                    onSelect = { selectedTab = it }
-                                )
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    tabs.forEachIndexed { index, tab ->
+                                        NavigationBarItem(
+                                            selected = selectedTab == index,
+                                            onClick = {
+                                                selectedTab = index
+                                            },
+                                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                            label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        )
+                                    }
+                                }
                             }
                         },
                         containerColor = Color.Transparent,

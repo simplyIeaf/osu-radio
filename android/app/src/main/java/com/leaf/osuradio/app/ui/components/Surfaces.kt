@@ -38,7 +38,7 @@ fun Modifier.osuCard(
 ): Modifier = composed {
     this
         .clip(shape)
-        .background(fill ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f))
+        .background(fill ?: MaterialTheme.colorScheme.surfaceVariant)
         .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), shape)
 }
 

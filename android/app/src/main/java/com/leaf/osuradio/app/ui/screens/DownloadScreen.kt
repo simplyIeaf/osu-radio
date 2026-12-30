@@ -118,7 +118,13 @@ fun DownloadScreen(viewModel: MainViewModel) {
         )
 
         if (results.value.isEmpty() && !loading.value) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     "No beatmaps found",
                     style = MaterialTheme.typography.bodyLarge,
@@ -128,9 +134,13 @@ fun DownloadScreen(viewModel: MainViewModel) {
         } else {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 itemsIndexed(results.value, key = { _, set -> set.id }) { _, set ->
                     BeatmapSetCard(
@@ -188,7 +198,7 @@ private fun BeatmapSetCard(
         modifier = Modifier
             .fillMaxWidth()
             .osuCard()
-            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -220,7 +230,7 @@ private fun BeatmapSetCard(
         ) {
             Text(
                 text = set.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

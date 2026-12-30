@@ -1,5 +1,6 @@
 package com.leaf.osuradio.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.offset
@@ -222,6 +223,7 @@ private fun SettingsTabs(tabs: List<SettingsTabSpec>, selectedIndex: Int, onSele
 private fun GeneralSettingsTab(viewModel: MainViewModel) {
     val settings = viewModel.settings.collectAsState()
     val assets = LocalContext.current.assets
+    val scope = rememberCoroutineScope()
 
     val animationLabels = mapOf(
         AnimationStyle.SLIDE to "Slide",
@@ -289,7 +291,6 @@ private fun GeneralSettingsTab(viewModel: MainViewModel) {
                 Spacer(modifier = Modifier.height(4.dp))
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 var pendingScale by remember { mutableFloatStateOf(settings.value.uiScale) }
-                val scope = rememberCoroutineScope()
                 var applyJob by remember { mutableStateOf<Job?>(null) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -555,7 +556,7 @@ private fun AboutTab() {
                     Text("Version", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(BuildConfig.APP_VERSION, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -585,21 +586,37 @@ private fun AboutTab() {
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text   = title,
                 style  = MaterialTheme.typography.titleLarge,
                 color  = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.weight(1f)
             )
-            content()
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Minimize" else "Expand",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                content()
+            }
         }
     }
 }
@@ -689,7 +706,7 @@ private fun SettingsDropdown(
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             options.forEach { option ->
                 DropdownMenuItem(

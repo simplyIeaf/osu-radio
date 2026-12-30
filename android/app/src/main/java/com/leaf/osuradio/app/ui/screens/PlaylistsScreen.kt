@@ -1,5 +1,7 @@
 package com.leaf.osuradio.ui.screens
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import com.leaf.osuradio.ui.components.SearchRow
 import androidx.compose.animation.core.Spring
@@ -282,7 +284,7 @@ fun PlaylistsScreen(
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(2),
                                 state = gridState,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxSize()
@@ -294,13 +296,14 @@ fun PlaylistsScreen(
                                         songs = songs,
                                         onOpen = { onOpenPlaylist(playlist) },
                                         onDelete = { viewModel.deletePlaylist(playlist.id) },
-                                        onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) }
+                                        onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) },
+                                        grid = true
                                     )
                                 }
                             }
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(filteredPlaylists, key = { it.id }) { playlist ->
@@ -406,7 +409,7 @@ fun PlaylistsScreen(
                 ExposedDropdownMenu(
                     expanded = filtersExpanded,
                     onDismissRequest = { filtersExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     DropdownMenuItem(
                         text = { Text("A-Z", style = MaterialTheme.typography.bodyMedium) },
@@ -451,7 +454,8 @@ private fun PlaylistCard(
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
-    selected: Boolean = false
+    selected: Boolean = false,
+    grid: Boolean = false
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -490,59 +494,51 @@ private fun PlaylistCard(
             else MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Cover art — show first song's image, or nothing if playlist is empty
-            if (songs.isNotEmpty()) {
-                val coverSong = songs.firstOrNull { it.imagePath != null }
-                if (coverSong?.imagePath != null) {
+        val coverPath = songs.firstOrNull { it.imagePath != null }?.imagePath
+        val count = "${songs.size} song${if (songs.size != 1) "s" else ""}"
+        val cover: @Composable (Modifier) -> Unit = { coverModifier ->
+            Box(
+                modifier = coverModifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (coverPath != null) {
                     AsyncImage(
-                        model = coverSong.imagePath,
+                        model = coverPath,
                         contentDescription = "Playlist cover",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(60.dp)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    // Songs exist but none have a cover — show music note placeholder
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .then(
-                                Modifier.clickable(enabled = false, onClick = {})
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
             }
-
-            Column(modifier = Modifier.weight(1f)) {
+        }
+        val labels: @Composable (Modifier) -> Unit = { labelModifier ->
+            Column(modifier = labelModifier) {
                 Text(
                     text = playlist.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${songs.size} song${if (songs.size != 1) "s" else ""}",
+                    text = count,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        val menu: @Composable () -> Unit = {
             Box {
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
@@ -554,7 +550,7 @@ private fun PlaylistCard(
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     DropdownMenuItem(
                         text = { Text("Rename") },
@@ -585,6 +581,32 @@ private fun PlaylistCard(
                         }
                     )
                 }
+            }
+        }
+        if (grid) {
+            Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                cover(Modifier.fillMaxWidth().aspectRatio(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    labels(Modifier.weight(1f))
+                    menu()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (songs.isNotEmpty()) {
+                    cover(Modifier.size(52.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                labels(Modifier.weight(1f))
+                menu()
             }
         }
     }

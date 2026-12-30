@@ -469,8 +469,12 @@ class MusicService : MediaLibraryService() {
 
     // ── Mods ──────────────────────────────────────────────────────────────────
 
+    var appliedMod = ModSettings()
+        private set
+
     fun applyMod(modSettings: ModSettings, currentPositionMs: Long) {
         try {
+            appliedMod = modSettings
             modRampJob?.cancel()
             val wasPlaying = player.isPlaying
             setAudioOffload(modSettings.activeMod == SongMod.NONE)
@@ -509,6 +513,7 @@ class MusicService : MediaLibraryService() {
         player.setPlaybackParameters(PlaybackParameters(startSpeed, startSpeed))
         modRampJob = scope.launch {
             repeat(60) { i ->
+                while (!player.isPlaying) delay(200)
                 delay(durationMs / 60)
                 val fraction = (i + 1) / 60f
                 val speed = startSpeed + (endSpeed - startSpeed) * fraction

@@ -80,7 +80,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playlists        = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
-    private val _modSettings      = MutableStateFlow(ModSettings())
+    private val _modSettings      = MutableStateFlow(loadModSettings())
     val modSettings: StateFlow<ModSettings> = _modSettings.asStateFlow()
 
     private val _isLoading        = MutableStateFlow(true)
@@ -199,6 +199,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _settings.value.loudnessGainDb
             )
             service.setDiscordRichPresenceEnabled(_settings.value.discordRichPresence)
+
+            if (service.appliedMod != _modSettings.value) {
+                service.applyMod(_modSettings.value, service.getPlayer().currentPosition)
+            }
 
             // Attach listener and push current queue
             service.getPlayer().addListener(playbackListener)
@@ -658,9 +662,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (index in songs.indices) playSong(songs[index], songs)
     }
 
+    private fun loadModSettings(): ModSettings {
+        val saved = playbackPrefs.getString("mod", null)
+        return ModSettings(
+            activeMod = SongMod.entries.firstOrNull { it.name == saved } ?: SongMod.NONE,
+            customSpeed = playbackPrefs.getFloat("mod_speed", 1.0f)
+        )
+    }
+
     fun applyMod(mod: SongMod, customSpeed: Float = 1.0f) {
         val newModSettings = ModSettings(activeMod = mod, customSpeed = customSpeed)
         _modSettings.value = newModSettings
+        playbackPrefs.edit()
+            .putString("mod", mod.name)
+            .putFloat("mod_speed", customSpeed)
+            .apply()
         musicService?.applyMod(newModSettings, _currentPositionMs.value)
     }
 

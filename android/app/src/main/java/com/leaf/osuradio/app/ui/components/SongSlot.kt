@@ -53,7 +53,7 @@ fun SongSlot(
 
     val containerColor by animateColorAsState(
         targetValue = if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
+        else MaterialTheme.colorScheme.surfaceVariant,
         animationSpec = tween(250),
         label = "song_container_color"
     )
@@ -74,7 +74,7 @@ fun SongSlot(
                 scaleY = scale
             }
             .animateContentSize(animationSpec = tween(200))
-            .osuCard(fill = containerColor)
+            .osuCard(shape = RoundedCornerShape(10.dp), fill = containerColor)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onSlotClick() },
@@ -85,13 +85,13 @@ fun SongSlot(
                     }
                 )
             }
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                 .clickable { onImageClick() }
         ) {
@@ -120,7 +120,7 @@ fun SongSlot(
                 )
             }
         }
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.title,
