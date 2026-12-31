@@ -35,7 +35,7 @@ jobs:
       - name: Install packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils xz-utils curl
+          sudo apt-get install -y binutils xz-utils curl python3
           sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64 || true
 
       - name: Download appimagetool
@@ -65,41 +65,52 @@ jobs:
           set -euxo pipefail
 
           APP_NAME=osu-radio
+          DISPLAY_NAME='osu!radio'
           VERSION="${{ steps.version.outputs.version_name }}"
+
+          APP_DIR="$GITHUB_WORKSPACE/$APP_NAME.AppDir"
+          OUTPUT="out/$APP_NAME-$VERSION.AppImage"
+          ICON_SOURCE="linux/src/main/resources/ic_app_logo.png"
 
           mkdir -p out
 
-          REAL_APPIMAGE=$(find linux/build -name "*.AppImage" -type f | head -1 || true)
-
-          if [ -n "$REAL_APPIMAGE" ]; then
-            cp "$REAL_APPIMAGE" "out/$APP_NAME-$VERSION.AppImage"
-            ls -lah out/
-            exit 0
-          fi
-
-          APP_DIR="linux/build/compose/binaries/main/app/$APP_NAME"
-
-          if [ ! -d "$APP_DIR" ]; then
-            echo "::error::jpackage app-image not found at $APP_DIR" >&2
+          if [ ! -s "$ICON_SOURCE" ]; then
+            echo "::error::Application icon not found: $ICON_SOURCE"
             exit 1
           fi
 
-          rm -rf "$APP_NAME.AppDir"
-          mkdir -p "$APP_NAME.AppDir/usr"
+          REAL_APPIMAGE=$(find linux/build -name "*.AppImage" -type f -print -quit || true)
 
-          cp -a "$APP_DIR/." "$APP_NAME.AppDir/usr/"
+          rm -rf "$APP_DIR"
 
-          cat > "$APP_NAME.AppDir/$APP_NAME.desktop" <<EOF
-          [Desktop Entry]
-          Name=osu-radio
-          Exec=$APP_NAME
-          Icon=$APP_NAME
-          Type=Application
-          Categories=Audio;Music;
-          Comment=Play osu! beatmap songs
-          EOF
+          if [ -n "$REAL_APPIMAGE" ]; then
+            REAL_APPIMAGE="$(realpath "$REAL_APPIMAGE")"
 
-          cat > "$APP_NAME.AppDir/AppRun" <<'EOF'
+            (
+              cd "$RUNNER_TEMP"
+              rm -rf squashfs-root
+              "$REAL_APPIMAGE" --appimage-extract
+            )
+
+            if [ ! -d "$RUNNER_TEMP/squashfs-root" ]; then
+              echo "::error::Could not extract the generated AppImage."
+              exit 1
+            fi
+
+            mv "$RUNNER_TEMP/squashfs-root" "$APP_DIR"
+
+          else
+            APP_IMAGE_DIR="linux/build/compose/binaries/main/app/$APP_NAME"
+
+            if [ ! -d "$APP_IMAGE_DIR" ]; then
+              echo "::error::jpackage app-image not found at $APP_IMAGE_DIR"
+              exit 1
+            fi
+
+            mkdir -p "$APP_DIR/usr"
+            cp -a "$APP_IMAGE_DIR/." "$APP_DIR/usr/"
+
+            cat > "$APP_DIR/AppRun" <<'EOF'
           #!/bin/sh
           SELF_DIR=$(dirname "$(readlink -f "$0")")
 
@@ -110,20 +121,158 @@ jobs:
           exec "$SELF_DIR/usr/bin/osu-radio" "$@"
           EOF
 
-          chmod +x "$APP_NAME.AppDir/AppRun"
-          chmod +x "$APP_NAME.AppDir/usr/bin/osu-radio"
-
-          ICON=$(find "$APP_NAME.AppDir" -maxdepth 4 -name "$APP_NAME.png" | head -1 || true)
-
-          if [ -z "$ICON" ]; then
-            ICON="linux/src/main/resources/ic_launcher.png"
+            chmod +x "$APP_DIR/AppRun"
+            chmod +x "$APP_DIR/usr/bin/osu-radio"
           fi
 
-          cp "$ICON" "$APP_NAME.AppDir/$APP_NAME.png"
+          mkdir -p "$APP_DIR/usr/share/applications"
+          mkdir -p "$APP_DIR/usr/share/icons/hicolor/192x192/apps"
+
+          cp "$ICON_SOURCE" "$APP_DIR/$APP_NAME.png"
+          cp "$ICON_SOURCE" \
+            "$APP_DIR/usr/share/icons/hicolor/192x192/apps/$APP_NAME.png"
+
+          ln -sfn "$APP_NAME.png" "$APP_DIR/.DirIcon"
+
+          python3 - "$APP_DIR" "$APP_NAME" "$DISPLAY_NAME" <<'PY'
+          import pathlib
+          import sys
+
+          app_dir = pathlib.Path(sys.argv[1])
+          app_name = sys.argv[2]
+          display_name = sys.argv[3]
+
+          replacements = {
+              "Name": display_name,
+              "Icon": app_name,
+              "X-AppImage-Name": display_name,
+          }
+
+          def update_desktop(content):
+              lines = content.splitlines()
+
+              if not any(line.strip() == "[Desktop Entry]" for line in lines):
+                  lines = [
+                      "[Desktop Entry]",
+                      "Type=Application",
+                      "Exec=AppRun",
+                      "Terminal=false",
+                      "Categories=Audio;Music;",
+                      *lines,
+                  ]
+
+              start = next(
+                  i for i, line in enumerate(lines)
+                  if line.strip() == "[Desktop Entry]"
+              )
+
+              end = len(lines)
+
+              for i in range(start + 1, len(lines)):
+                  if lines[i].strip().startswith("[") and lines[i].strip().endswith("]"):
+                      end = i
+                      break
+
+              updated_section = []
+              found = set()
+
+              for line in lines[start + 1:end]:
+                  if "=" in line and not line.lstrip().startswith("#"):
+                      key = line.split("=", 1)[0].strip()
+
+                      if key in replacements:
+                          if key not in found:
+                              updated_section.append(
+                                  f"{key}={replacements[key]}"
+                              )
+                              found.add(key)
+                          continue
+
+                  updated_section.append(line)
+
+              missing = [
+                  f"{key}={value}"
+                  for key, value in replacements.items()
+                  if key not in found
+              ]
+
+              return "\n".join(
+                  lines[:start + 1]
+                  + updated_section
+                  + missing
+                  + lines[end:]
+              ) + "\n"
+
+          root_candidates = sorted(app_dir.glob("*.desktop"))
+          installed_dir = app_dir / "usr/share/applications"
+          installed_dir.mkdir(parents=True, exist_ok=True)
+
+          installed_candidates = sorted(installed_dir.glob("*.desktop"))
+
+          candidates = root_candidates or installed_candidates
+
+          if candidates:
+              content = candidates[0].read_text(encoding="utf-8")
+          else:
+              content = (
+                  "[Desktop Entry]\n"
+                  "Type=Application\n"
+                  "Exec=AppRun\n"
+                  "Terminal=false\n"
+                  "Categories=Audio;Music;\n"
+              )
+
+          root_desktop = app_dir / f"{app_name}.desktop"
+          root_desktop.write_text(
+              update_desktop(content),
+              encoding="utf-8"
+          )
+
+          for desktop in app_dir.glob("*.desktop"):
+              if desktop != root_desktop:
+                  desktop.unlink()
+
+          installed_desktop = installed_dir / f"{app_name}.desktop"
+
+          installed_existing = (
+              installed_desktop
+              if installed_desktop.exists()
+              else next(iter(installed_candidates), None)
+          )
+
+          if installed_existing is not None:
+              installed_content = installed_existing.read_text(
+                  encoding="utf-8"
+              )
+              installed_existing.write_text(
+                  update_desktop(installed_content),
+                  encoding="utf-8"
+              )
+          else:
+              installed_desktop.write_text(
+                  update_desktop(content),
+                  encoding="utf-8"
+              )
+
+          print(f"Configured application name: {display_name}")
+          print(f"Configured application icon: {app_name}.png")
+          PY
+
+          test -s "$APP_DIR/$APP_NAME.png"
+          test -s "$APP_DIR/$APP_NAME.desktop"
+          test -L "$APP_DIR/.DirIcon"
+
+          echo "AppDir desktop entry:"
+          cat "$APP_DIR/$APP_NAME.desktop"
 
           /opt/appimage/appimagetool -n \
-            "$APP_NAME.AppDir" \
-            "out/$APP_NAME-$VERSION.AppImage"
+            "$APP_DIR" \
+            "$OUTPUT"
+
+          if [ ! -s "$OUTPUT" ]; then
+            echo "::error::AppImage generation failed."
+            exit 1
+          fi
 
           ls -lah out/
 
@@ -160,12 +309,15 @@ jobs:
       - name: Upload .AppImage artifact
         uses: actions/upload-artifact@v7
         with:
+          name: osu-radio-linux
           path: out/osu-radio-${{ steps.version.outputs.version_name }}.AppImage
           archive: false
           retention-days: 30
+          if-no-files-found: error
 
       - name: Summarize build
         run: |
           echo "### Linux build complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **AppImage**: \`out/osu-radio-${{ steps.version.outputs.version_name }}.AppImage\`" >> "$GITHUB_STEP_SUMMARY"
-
+          echo "- **Application name:** osu!radio" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Application icon:** Bundled osu!radio icon" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **AppImage:** \`out/osu-radio-${{ steps.version.outputs.version_name }}.AppImage\`" >> "$GITHUB_STEP_SUMMARY"
