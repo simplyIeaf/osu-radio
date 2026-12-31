@@ -146,6 +146,7 @@ jobs:
               "Name": display_name,
               "Icon": app_name,
               "X-AppImage-Name": display_name,
+              "Categories": "AudioVideo;Audio;Music;Player;",
           }
 
           def update_desktop(content):
@@ -157,7 +158,6 @@ jobs:
                       "Type=Application",
                       "Exec=AppRun",
                       "Terminal=false",
-                      "Categories=Audio;Music;",
                       *lines,
                   ]
 
@@ -219,7 +219,6 @@ jobs:
                   "Type=Application\n"
                   "Exec=AppRun\n"
                   "Terminal=false\n"
-                  "Categories=Audio;Music;\n"
               )
 
           root_desktop = app_dir / f"{app_name}.desktop"
@@ -318,6 +317,4 @@ jobs:
       - name: Summarize build
         run: |
           echo "### Linux build complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Application name:** osu!radio" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Application icon:** Bundled osu!radio icon" >> "$GITHUB_STEP_SUMMARY"
           echo "- **AppImage:** \`out/osu-radio-${{ steps.version.outputs.version_name }}.AppImage\`" >> "$GITHUB_STEP_SUMMARY"
