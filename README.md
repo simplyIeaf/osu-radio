@@ -37,7 +37,7 @@ chmod +x osu-radio-<version>.AppImage
 #### osu!droid
 1. Download & Install [osu!droid](https://github.com/osudroid/osu-droid) if you haven't already
 2. Open the game (allow the permissions asked), once everything is loaded, press the button on the right side & download beatmaps your choice
-3. Open osu!radio, press Settings, press the Synchronization tab & then osu!droid
+3. Open osu!radio, press Settings, press the Advanced tab, open the Synchronization section & then press osu!droid
 4. Wait till it's done syncing & the synced beatmap(s) should be inside of osu!radio in the Songs tab
 #### Manual
 1. Go to the official osu! website, press beatmaps & then beatmap listing (if your lazy, [here](https://osu.ppy.sh/beatmapsets))
@@ -62,9 +62,22 @@ chmod +x osu-radio-<version>.AppImage
 3. Restart osu!radio & the beatmap(s) should be inside of osu!radio in the Songs tab
 
 ## Screenshots
-<img src="https://github.com/simplyIeaf/osu-radio/blob/main/assets/Screenshot_20260627-190737_osu!radio.jpg" width="150" height="275"/>
-<img src="https://github.com/simplyIeaf/osu-radio/blob/main/assets/Screenshot_20260627-190745_osu!radio.jpg" width="150" height="275"/>
-(outdated)
+<img src="assets/screenshot-loading.jpg" width="200" alt="Loading screen"/> <img src="assets/screenshot-library.jpg" width="200" alt="Songs tab"/>
+
+## Credits
+- [Kotlin](https://github.com/JetBrains/kotlin) & [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) (Apache 2.0)
+- [OkHttp](https://github.com/square/okhttp) (Apache 2.0)
+- [Gson](https://github.com/google/gson) (Apache 2.0)
+- [osu.direct](https://osu.direct/) beatmap mirror
+- [Jetpack Compose, Material 3 & AndroidX](https://github.com/androidx/androidx) (Apache 2.0)
+- [AndroidX Media3](https://github.com/androidx/media) (Apache 2.0)
+- [Coil](https://github.com/coil-kt/coil) (Apache 2.0)
+- [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) (Apache 2.0)
+- [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) & [Signalsmith Linear](https://github.com/Signalsmith-Audio/linear) (MIT)
+- [Discord Social SDK](https://discord.com/developers/docs/discord-social-sdk/overview) (Discord's terms)
+- [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform) (Apache 2.0)
+- [MP3SPI](https://javazoom.net/mp3spi/mp3spi.html) & [VorbisSPI](https://javazoom.net/vorbisspi/vorbisspi.html) (LGPL)
+- [FFmpeg](https://ffmpeg.org/), bundled from [BtbN's builds](https://github.com/BtbN/FFmpeg-Builds) (GPL)
 
 ## License
 osu!radio is licensed under the [MIT](https://opensource.org/license/mit) License. Please see the [LICENSE](https://github.com/simplyIeaf/osu-radio/blob/main/LICENSE) file for more information.

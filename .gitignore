@@ -13,5 +13,6 @@ local.properties
 !keystore/debug.keystore
 !android/keystore/debug.keystore
 app/build/
+android/app/libs/
 android/app/build/
 linux/build/

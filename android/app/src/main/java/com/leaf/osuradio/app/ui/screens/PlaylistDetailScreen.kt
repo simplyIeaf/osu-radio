@@ -1,5 +1,6 @@
 package com.leaf.osuradio.ui.screens
 
+import com.leaf.osuradio.ui.components.osuCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -407,7 +408,7 @@ private fun PlaylistSongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .osuCard(shape = RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

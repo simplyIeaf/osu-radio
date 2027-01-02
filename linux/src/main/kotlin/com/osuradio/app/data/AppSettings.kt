@@ -93,5 +93,6 @@ data class AppSettings(
     val lastTab: Int = 0,
     val uiScale: Float = 1f,
     val appFont: AppFont = AppFont.DEFAULT,
-    val fontSize: AppFontSize = AppFontSize.DEFAULT
+    val fontSize: AppFontSize = AppFontSize.DEFAULT,
+    val discordRichPresence: Boolean = false
 )

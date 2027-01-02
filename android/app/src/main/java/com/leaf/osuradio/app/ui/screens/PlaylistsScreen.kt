@@ -1,5 +1,9 @@
 package com.leaf.osuradio.ui.screens
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import com.leaf.osuradio.ui.components.SearchRow
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -147,52 +151,60 @@ fun PlaylistsScreen(
                         }
                     }
 
-                    PlaylistSearchField(
+                    SearchRow(
                         value = playlistSearch,
                         onValueChange = { playlistSearch = it },
+                        placeholder = "Search playlists...",
                         onFilters = { showFiltersMenu = true },
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                        filterDescription = "Sort and filter playlists"
                     )
 
-                    if (filteredPlaylists.isEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FolderOpen,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                modifier = Modifier.padding(bottom = 12.dp)
-                            )
-                            Text(
-                                text = if (playlistSearch.isNotEmpty()) "No playlists found"
-                                else "No playlists yet",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(filteredPlaylists, key = { it.id }) { playlist ->
-                                val songs = viewModel.getSongsForPlaylist(playlist)
-                                PlaylistCard(
-                                    playlist = playlist,
-                                    songs = songs,
-                                    selected = playlist.id == selectedPlaylistId,
-                                    onOpen = { selectedPlaylistId = playlist.id },
-                                    onDelete = {
-                                        viewModel.deletePlaylist(playlist.id)
-                                        if (selectedPlaylistId == playlist.id) selectedPlaylistId = null
-                                    },
-                                    onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 8.dp)
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        if (filteredPlaylists.isEmpty()) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FolderOpen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                    modifier = Modifier.padding(bottom = 12.dp)
                                 )
+                                Text(
+                                    text = if (playlistSearch.isNotEmpty()) "No playlists found"
+                                    else "No playlists yet",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(filteredPlaylists, key = { it.id }) { playlist ->
+                                    val songs = viewModel.getSongsForPlaylist(playlist)
+                                    PlaylistCard(
+                                        playlist = playlist,
+                                        songs = songs,
+                                        selected = playlist.id == selectedPlaylistId,
+                                        onOpen = { selectedPlaylistId = playlist.id },
+                                        onDelete = {
+                                            viewModel.deletePlaylist(playlist.id)
+                                            if (selectedPlaylistId == playlist.id) selectedPlaylistId = null
+                                        },
+                                        onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -245,14 +257,21 @@ fun PlaylistsScreen(
                     subtitle = "${playlists.value.size} ${if (playlists.value.size == 1) "playlist" else "playlists"}"
                 )
 
-                PlaylistSearchField(
+                SearchRow(
                     value = playlistSearch,
                     onValueChange = { playlistSearch = it },
+                    placeholder = "Search playlists...",
                     onFilters = { showFiltersMenu = true },
-                    modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)
+                    filterDescription = "Sort and filter playlists"
                 )
 
-                Box(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
                     if (filteredPlaylists.isEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -290,7 +309,8 @@ fun PlaylistsScreen(
                                         songs = songs,
                                         onOpen = { onOpenPlaylist(playlist) },
                                         onDelete = { viewModel.deletePlaylist(playlist.id) },
-                                        onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) }
+                                        onRename = { newName -> viewModel.renamePlaylist(playlist.id, newName) },
+                                        grid = true
                                     )
                                 }
                             }
@@ -317,10 +337,17 @@ fun PlaylistsScreen(
                         onClick = { showCreateDialog = true },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(20.dp),
+                            .padding(end = 17.dp, bottom = 22.dp)
+                            .size(65.dp),
+                        shape = RoundedCornerShape(18.dp),
                         containerColor = MaterialTheme.colorScheme.primary
                     ) {
-                        Icon(Icons.Filled.Add, "Create playlist", tint = MaterialTheme.colorScheme.onPrimary)
+                        Icon(
+                            Icons.Filled.Add,
+                            "Create playlist",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(30.dp)
+                        )
                     }
                 }
             }
@@ -395,7 +422,7 @@ fun PlaylistsScreen(
                 ExposedDropdownMenu(
                     expanded = filtersExpanded,
                     onDismissRequest = { filtersExpanded = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     DropdownMenuItem(
                         text = { Text("A-Z", style = MaterialTheme.typography.bodyMedium) },
@@ -434,62 +461,14 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun PlaylistSearchField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    onFilters: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = { Text("Search playlists...") },
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(24.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            leadingIcon = {
-                Icon(
-                    Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            trailingIcon = {
-                if (value.isNotEmpty()) {
-                    IconButton(onClick = { onValueChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true
-        )
-        IconButton(onClick = onFilters) {
-            Icon(
-                imageVector = Icons.Filled.Tune,
-                contentDescription = "Sort and filter playlists",
-                tint = Color.White
-            )
-        }
-    }
-}
-
-@Composable
 private fun PlaylistCard(
     playlist: Playlist,
     songs: List<Song>,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
-    selected: Boolean = false
+    selected: Boolean = false,
+    grid: Boolean = false
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -522,64 +501,57 @@ private fun PlaylistCard(
                 onClick = onOpen
             ),
         shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
             else MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Cover art — show first song's image, or nothing if playlist is empty
-            if (songs.isNotEmpty()) {
-                val coverSong = songs.firstOrNull { it.imagePath != null }
-                if (coverSong?.imagePath != null) {
+        val coverPath = songs.firstOrNull { it.imagePath != null }?.imagePath
+        val count = "${songs.size} song${if (songs.size != 1) "s" else ""}"
+        val cover: @Composable (Modifier) -> Unit = { coverModifier ->
+            Box(
+                modifier = coverModifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (coverPath != null) {
                     AsyncImage(
-                        model = coverSong.imagePath,
+                        model = coverPath,
                         contentDescription = "Playlist cover",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    // Songs exist but none have a cover — show music note placeholder
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .then(
-                                Modifier.clickable(enabled = false, onClick = {})
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    Icon(
+                        Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
             }
-
-            Column(modifier = Modifier.weight(1f)) {
+        }
+        val labels: @Composable (Modifier) -> Unit = { labelModifier ->
+            Column(modifier = labelModifier) {
                 Text(
                     text = playlist.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${songs.size} song${if (songs.size != 1) "s" else ""}",
+                    text = count,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        val menu: @Composable () -> Unit = {
             Box {
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
@@ -591,7 +563,7 @@ private fun PlaylistCard(
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     DropdownMenuItem(
                         text = { Text("Rename") },
@@ -622,6 +594,32 @@ private fun PlaylistCard(
                         }
                     )
                 }
+            }
+        }
+        if (grid) {
+            Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+                cover(Modifier.fillMaxWidth().aspectRatio(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    labels(Modifier.weight(1f))
+                    menu()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (songs.isNotEmpty()) {
+                    cover(Modifier.size(52.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                labels(Modifier.weight(1f))
+                menu()
             }
         }
     }

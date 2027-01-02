@@ -1,5 +1,6 @@
 package com.leaf.osuradio.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,28 +48,33 @@ fun MiniPlayer(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
             .background(MaterialTheme.colorScheme.surface)
     ) {
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp),
+                .padding(horizontal = 6.dp)
+                .height(3.dp)
+                .clip(CircleShape),
             color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
+            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+            gapSize = 0.dp,
+            drawStopIndicator = {}
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onClick() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 14.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(45.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
             ) {
                 if (song.imagePath != null) {
@@ -76,7 +82,7 @@ fun MiniPlayer(
                         model = song.imagePath,
                         contentDescription = "Album art",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(45.dp)
                     )
                 } else {
                     Icon(
@@ -89,7 +95,7 @@ fun MiniPlayer(
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 13.dp)) {
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -110,7 +116,7 @@ fun MiniPlayer(
                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
             IconButton(onClick = onNext) {
@@ -118,7 +124,7 @@ fun MiniPlayer(
                     imageVector = Icons.Filled.SkipNext,
                     contentDescription = "Next",
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(30.dp)
                 )
             }
         }

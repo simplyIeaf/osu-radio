@@ -1,5 +1,15 @@
 package com.leaf.osuradio.viewmodel
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import coil.request.ImageRequest
+import coil.imageLoader
+import android.os.SystemClock
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -44,6 +54,11 @@ data class UpdatePrompt(val latestVersion: String, val apkUrl: String)
 
 data class ReleaseNotesPrompt(val version: String, val notes: String)
 
+private const val MIN_LOADING_MS = 5_000L
+private const val PLAYER_TIMEOUT_MS = 10_000L
+private const val MAX_PRELOADED_COVERS = 300
+private const val COVER_SIZE_PX = 200
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val TAG = "MainViewModel"
 
@@ -65,7 +80,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playlists        = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
-    private val _modSettings      = MutableStateFlow(ModSettings())
+    private val _modSettings      = MutableStateFlow(loadModSettings())
     val modSettings: StateFlow<ModSettings> = _modSettings.asStateFlow()
 
     private val _isLoading        = MutableStateFlow(true)
@@ -73,6 +88,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _loadingMessage   = MutableStateFlow("Starting osu!radio...")
     val loadingMessage: StateFlow<String> = _loadingMessage.asStateFlow()
+
+    private val _loadingProgress  = MutableStateFlow(0f)
+    val loadingProgress: StateFlow<Float> = _loadingProgress.asStateFlow()
+    private var loadingJob: Job? = null
 
     private val _searchQuery      = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -136,8 +155,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var serviceBound = false
     private var positionUpdaterJob: Job? = null
 
-    private var restoreSongId: String? = null
-    private var restorePositionMs = 0L
+    private var playbackRestored = false
 
     private val playbackPrefs: android.content.SharedPreferences
         get() = getApplication<Application>().getSharedPreferences(
@@ -148,7 +166,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val playbackListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
-            if (!isPlaying) persistPlaybackState()
         }
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) {
@@ -161,7 +178,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val song = _queue.value.find { it.id == mediaItem.mediaId }
                 if (song != null) {
                     _currentSong.value = song
-                    persistSongId(song.id)
                 }
             }
         }
@@ -182,12 +198,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _settings.value.loudnessNormalization,
                 _settings.value.loudnessGainDb
             )
+            service.setDiscordRichPresenceEnabled(_settings.value.discordRichPresence)
+
+            if (service.appliedMod != _modSettings.value) {
+                service.applyMod(_modSettings.value, service.getPlayer().currentPosition)
+            }
+
+            service.onModesChanged = {
+                _settings.value = ConfigManager.getSettings()
+                _queue.value = service.allSongs
+            }
+            service.refreshModeButtons()
 
             // Attach listener and push current queue
             service.getPlayer().addListener(playbackListener)
-            pushQueueToPlayer()
+            if (_queue.value.isNotEmpty()) pushQueueToPlayer()
             startPositionUpdater()
-            applyRestorePosition()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -198,9 +224,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        persistPlaybackState()
-        musicService?.getPlayer()?.removeListener(playbackListener)
-        positionUpdaterJob?.cancel()
+        unbindMusicService()
         sleepTimerJob?.cancel()
         downloadManager.release()
         super.onCleared()
@@ -208,16 +232,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Service binding ───────────────────────────────────────────────────────
 
-    fun bindMusicService(context: Context) {
+    fun bindMusicService() {
+        val context = getApplication<Application>()
         val intent = Intent(context, MusicService::class.java)
-        context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         context.startService(intent)
+        if (!serviceBound) {
+            serviceBound = context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+        }
     }
 
-    fun unbindMusicService(context: Context) {
+    private fun unbindMusicService() {
         if (serviceBound) {
             musicService?.getPlayer()?.removeListener(playbackListener)
-            context.unbindService(serviceConnection)
+            musicService?.onModesChanged = null
+            getApplication<Application>().unbindService(serviceConnection)
             serviceBound = false
         }
         positionUpdaterJob?.cancel()
@@ -229,7 +257,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Sends the current _queue to the ExoPlayer inside the service. */
     private fun pushQueueToPlayer() {
         val service = musicService ?: return
-        service.setQueue(_queue.value)
+        if (playbackRestored) {
+            service.setQueue(_queue.value)
+        } else if (_queue.value.isNotEmpty()) {
+            playbackRestored = true
+            restorePlayback(service)
+        }
     }
 
     private fun setQueueAndPush(songs: List<Song>) {
@@ -237,40 +270,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pushQueueToPlayer()
     }
 
-    private fun persistSongId(id: String) {
-        try {
-            playbackPrefs.edit()
-                .putString("last_song_id", id)
-                .putLong("last_position_ms", 0L)
-                .apply()
-        } catch (e: Exception) {
-            Logger.error(TAG, "Failed to persist song id", e)
+    private fun restorePlayback(service: MusicService) {
+        val player = service.getPlayer()
+        val songs = _queue.value
+        if (player.mediaItemCount > 0) {
+            val byId = songs.associateBy { it.id }
+            val active = (0 until player.mediaItemCount).mapNotNull { byId[player.getMediaItemAt(it).mediaId] }
+            val activeIds = active.map { it.id }.toSet()
+            val ordered = active + songs.filter { it.id !in activeIds }
+            val index = ordered.indexOfFirst { it.id == player.currentMediaItem?.mediaId }
+            _queue.value = ordered
+            if (index >= 0) {
+                _currentSong.value = ordered[index]
+                _currentPositionMs.value = player.currentPosition
+                _isPlaying.value = player.isPlaying
+                if (ordered.size != player.mediaItemCount) {
+                    service.setQueuePreservingPosition(ordered, index, player.currentPosition)
+                } else {
+                    service.allSongs = ordered
+                }
+                return
+            }
         }
-    }
-
-    private fun persistPlaybackState() {
-        val song = _currentSong.value ?: return
-        try {
-            playbackPrefs.edit()
-                .putString("last_song_id", song.id)
-                .putLong("last_position_ms", _currentPositionMs.value)
-                .apply()
-        } catch (e: Exception) {
-            Logger.error(TAG, "Failed to persist playback state", e)
+        val lastId = playbackPrefs.getString("last_song_id", null)
+        val index = _queue.value.indexOfFirst { it.id == lastId }
+        if (index < 0) {
+            service.setQueue(_queue.value)
+            return
         }
-    }
-
-    private fun applyRestorePosition() {
-        val service = musicService ?: return
-        val id = restoreSongId ?: return
-        if (_currentSong.value?.id != id) return
-        val ms = restorePositionMs
-        if (ms <= 0L) return
-        service.seekTo(ms)
-        service.pauseImmediately()
-        _currentPositionMs.value = ms
-        restoreSongId = null
-        restorePositionMs = 0L
+        val song = _queue.value[index]
+        val saved = playbackPrefs.getLong("last_position_ms", 0L)
+        val position = if (song.duration <= 0L || saved < song.duration - 1_000L) saved else 0L
+        _currentSong.value = song
+        _currentPositionMs.value = position
+        service.setQueuePreservingPosition(_queue.value, index, position)
     }
 
     /**
@@ -293,26 +326,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ── Initialisation ────────────────────────────────────────────────────────
 
     fun initialize(context: Context) {
-        if (!_isLoading.value) return
-        viewModelScope.launch(Dispatchers.IO) {
+        if (!_isLoading.value || loadingJob?.isActive == true) return
+        loadingJob = viewModelScope.launch(Dispatchers.IO) {
+            val startedAt = SystemClock.elapsedRealtime()
+            var ceiling = 0f
+            var target = 0f
+            fun report(value: Float) {
+                target = value
+            }
+            val ticker = launch {
+                while (isActive) {
+                    val paced = (SystemClock.elapsedRealtime() - startedAt) / MIN_LOADING_MS.toFloat()
+                    ceiling = minOf(target, paced * 0.98f).coerceAtLeast(ceiling)
+                    _loadingProgress.value = ceiling
+                    delay(100L)
+                }
+            }
+            var loaded = false
             try {
                 val osuRadioDir = SongScanner.getOsuRadioDir()
                 Logger.init(osuRadioDir)
                 ConfigManager.init(osuRadioDir)
 
                 _loadingMessage.value = "Loading your settings..."
+                report(0.1f)
                 withContext(Dispatchers.Main) {
                     _settings.value = ConfigManager.getSettings()
                     _playlists.value = ConfigManager.getPlaylists()
+                    musicService?.refreshModeButtons()
                 }
 
                 _loadingMessage.value = "Loading your library..."
+                report(0.25f)
                 val existingSongs = SongScanner.loadAlreadyScannedSongs(context)
+                report(0.5f)
                 val newSongs: List<Song>
                 if (_settings.value.syncWithOsuDroid) {
                     _loadingMessage.value = "Syncing with osu!droid..."
+                    var syncProgress = 0.5f
                     newSongs = SongScanner.scanAndCopySongs(context) { progress ->
                         _loadingMessage.value = progress
+                        syncProgress += (0.65f - syncProgress) * 0.02f
+                        report(syncProgress)
                     }
                 } else {
                     newSongs = emptyList()
@@ -323,28 +378,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 newSongs.forEach { allSongsMap[it.id] = it }
                 val allSongs = allSongsMap.values.toList().sortedBy { it.artist }
 
+                _loadingMessage.value = "Loading cover art..."
+                report(0.65f)
+                preloadCovers(context, allSongs) { fraction -> report(0.65f + 0.25f * fraction) }
+
                 _loadingMessage.value = "Preparing your player..."
                 withContext(Dispatchers.Main) {
                     _songs.value = allSongs
                     setQueueAndPush(allSongs)
-                    val lastId = playbackPrefs.getString("last_song_id", null)
-                    if (lastId != null) {
-                        val lastSong = allSongs.find { it.id == lastId }
-                        if (lastSong != null) {
-                            restoreSongId = lastId
-                            restorePositionMs = playbackPrefs.getLong("last_position_ms", 0L)
-                            _currentSong.value = lastSong
-                        }
-                    }
-                    applyRestorePosition()
-                    _isLoading.value = false
-                    checkAppUpdated(context)
                 }
-                if (_settings.value.autoCheckUpdates) checkForUpdate(context)
+                report(0.92f)
+                withTimeoutOrNull(PLAYER_TIMEOUT_MS) {
+                    while (musicService == null) delay(50L)
+                }
+                loaded = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Logger.error(TAG, "Initialization failed", e)
-                withContext(Dispatchers.Main) { _isLoading.value = false }
             }
+            report(1f)
+            delay((MIN_LOADING_MS - (SystemClock.elapsedRealtime() - startedAt)).coerceAtLeast(0L))
+            ticker.cancelAndJoin()
+            _loadingProgress.value = 1f
+            delay(350L)
+            withContext(Dispatchers.Main) {
+                _isLoading.value = false
+                if (loaded) checkAppUpdated(context)
+            }
+            if (loaded && _settings.value.autoCheckUpdates) checkForUpdate(context)
+        }
+    }
+
+    private suspend fun preloadCovers(context: Context, songs: List<Song>, onProgress: (Float) -> Unit) {
+        val covers = songs.mapNotNull { it.imagePath }.distinct().take(MAX_PRELOADED_COVERS)
+        var done = 0
+        covers.chunked(8).forEach { chunk ->
+            coroutineScope {
+                chunk.map { path ->
+                    async {
+                        context.imageLoader.execute(
+                            ImageRequest.Builder(context).data(path).size(COVER_SIZE_PX).build()
+                        )
+                    }
+                }.awaitAll()
+            }
+            done += chunk.size
+            onProgress(done.toFloat() / covers.size)
         }
     }
 
@@ -536,12 +616,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startPositionUpdater() {
         positionUpdaterJob?.cancel()
         positionUpdaterJob = viewModelScope.launch {
-            var tick = 0
             while (true) {
                 val player = musicService?.getPlayer()
-                if (player != null) _currentPositionMs.value = player.currentPosition
-                tick++
-                if (tick % 10 == 0 && _isPlaying.value) persistPlaybackState()
+                if (player != null && player.mediaItemCount > 0) _currentPositionMs.value = player.currentPosition
                 delay(500)
             }
         }
@@ -593,9 +670,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (index in songs.indices) playSong(songs[index], songs)
     }
 
+    private fun loadModSettings(): ModSettings {
+        val saved = playbackPrefs.getString("mod", null)
+        return ModSettings(
+            activeMod = SongMod.entries.firstOrNull { it.name == saved } ?: SongMod.NONE,
+            customSpeed = playbackPrefs.getFloat("mod_speed", 1.0f)
+        )
+    }
+
     fun applyMod(mod: SongMod, customSpeed: Float = 1.0f) {
         val newModSettings = ModSettings(activeMod = mod, customSpeed = customSpeed)
         _modSettings.value = newModSettings
+        playbackPrefs.edit()
+            .putString("mod", mod.name)
+            .putFloat("mod_speed", customSpeed)
+            .apply()
         musicService?.applyMod(newModSettings, _currentPositionMs.value)
     }
 
@@ -610,6 +699,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         service.setRepeatMode(settings.repeat)
         service.applyEqualizerSettings(settings.equalizerSettings)
         service.applyLoudnessSettings(settings.loudnessNormalization, settings.loudnessGainDb)
+        service.setDiscordRichPresenceEnabled(settings.discordRichPresence)
+        service.refreshModeButtons()
     }
 
     fun updateUiScale(uiScale: Float) {
@@ -649,11 +740,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSearchQuery(query: String) { _searchQuery.value = query }
 
-    fun setLastTab(index: Int) {
-        if (_settings.value.lastTab == index) return
-        _settings.value = _settings.value.copy(lastTab = index)
-        ConfigManager.saveSettings(_settings.value)
-    }
 
     fun getFilteredSongs(): List<Song> {
         val q = _searchQuery.value.lowercase()

@@ -15,12 +15,14 @@ import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Mixer
 import javax.sound.sampled.SourceDataLine
 import kotlin.math.abs
+import kotlin.math.tanh
 
 /**
  * Full desktop audio engine. Decodes the whole song into memory once, then a
- * playback thread reads it with linear interpolation so pitch and tempo can be
- * changed independently (mods), with a live 5-band equalizer, loudness gain,
- * volume fades (audio transitions) and sleep-timer friendly playback.
+ * playback thread reads it with windowed-sinc interpolation, while mods that
+ * change tempo and pitch independently are rendered with Rubber Band. Also has
+ * a live 5-band equalizer, loudness gain, volume fades (audio transitions) and
+ * sleep-timer friendly playback.
  */
 class DesktopPlayer(
     private val scope: CoroutineScope
@@ -45,6 +47,10 @@ class DesktopPlayer(
     private var rampStart = 1.0
     private var rampEnd = 1.0
     private var rampActive = false
+    private var baked: Pair<Float, Float>? = null
+    private var preparing = false
+    private var interpolator: SincInterpolator? = null
+    private var fraction = 0.0
     private var currentSongId: String? = null
     private var playToken = 0
     private var decodedSongId: String? = null
@@ -119,6 +125,7 @@ class DesktopPlayer(
             // Stop current output immediately so the previous mod is never heard
             // while the new one is being prepared.
             buffer = null
+            preparing = startPlaying
             playing = false
             endedNotified = false
             fadeActive = false
@@ -132,11 +139,17 @@ class DesktopPlayer(
                 val (tempo, pitch) = resolveModParams(modSettings)
                 val isRampActive = modSettings.activeMod == SongMod.WIND_UP ||
                         modSettings.activeMod == SongMod.WIND_DOWN
-                val stretchRatio = if (isRampActive) 1f else pitch / tempo
-                val stretched: FloatArray = if (!isRampActive && abs(stretchRatio - 1f) > 0.002f) {
-                    TimeStretcher.stretch(decoded, decodeChannels, decodeRate, stretchRatio)
-                } else {
-                    decoded
+                val decoupled = !isRampActive && abs(tempo - pitch) > 0.002f
+                var stretched = decoded
+                var baseAdvance = if (isRampActive) 1f else pitch
+                if (decoupled) {
+                    val rendered = FfmpegStretcher.process(decoded, decodeChannels, decodeRate, tempo, pitch)
+                    if (rendered != null) {
+                        stretched = rendered
+                        baseAdvance = 1f
+                    } else {
+                        stretched = TimeStretcher.stretch(decoded, decodeChannels, decodeRate, pitch / tempo)
+                    }
                 }
                 val actualStretch = if (stretched === decoded) 1.0 else stretched.size.toDouble() / decoded.size.toDouble()
 
@@ -148,19 +161,21 @@ class DesktopPlayer(
 
                 val committed = synchronized(lock) {
                     if (token != playToken) return@launch
+                    preparing = false
                     buffer = stretched
                     bufferStretch = actualStretch.toFloat()
                     channels = decodeChannels
                     sampleRate = decodeRate
                     bufferIndex = startFrame.coerceAtLeast(0L)
-                    rampActive = modSettings.activeMod == SongMod.WIND_UP || modSettings.activeMod == SongMod.WIND_DOWN
+                    rampActive = isRampActive
+                    baked = if (decoupled) tempo to pitch else null
                     rampStart = 1.0
                     rampEnd = when (modSettings.activeMod) {
                         SongMod.WIND_UP -> 1.8
                         SongMod.WIND_DOWN -> 0.6
                         else -> tempo.toDouble()
                     }
-                    advance = if (rampActive) rampStart else pitch.toDouble()
+                    advance = if (rampActive) rampStart else baseAdvance.toDouble()
                     if (rampActive) startRampLocked()
                     eq = EqualizerProcessor(sampleRate, channels)
                     eq?.setEnabled(eqEnabled)
@@ -193,6 +208,7 @@ class DesktopPlayer(
                 Logger.error(TAG, "Failed to prepare ${song.title}", e)
                 val failed = synchronized(lock) {
                     if (token != playToken) return@launch
+                    preparing = false
                     playing = false
                     lock.notifyAll()
                     true
@@ -292,9 +308,16 @@ class DesktopPlayer(
 
     fun isPlaying(): Boolean = synchronized(lock) { playing }
 
+    fun isPreparing(): Boolean = synchronized(lock) { preparing }
+
     fun currentPositionMs(): Long = synchronized(lock) {
         if (sampleRate <= 0f || bufferStretch <= 0f) 0L
         else (bufferIndex * 1000.0 / (sampleRate * bufferStretch)).toLong()
+    }
+
+    fun playbackSpeed(): Float = synchronized(lock) {
+        val speed = if (bufferStretch > 0f) (advance / bufferStretch).toFloat() else 1f
+        if (speed > 0f) speed else 1f
     }
 
     fun seekTo(positionMs: Long) {
@@ -327,10 +350,11 @@ class DesktopPlayer(
     fun applyMod(modSettings: ModSettings): Boolean {
         synchronized(lock) {
             rampJob?.cancel()
+            if (buffer == null) return false
             val (tempo, pitch) = resolveModParams(modSettings)
             rampActive = modSettings.activeMod == SongMod.WIND_UP || modSettings.activeMod == SongMod.WIND_DOWN
             if (rampActive) {
-                if (abs(bufferStretch - 1f) > 0.002f) return false
+                if (baked != null) return false
                 rampStart = 1.0
                 rampEnd = when (modSettings.activeMod) {
                     SongMod.WIND_UP -> 1.8
@@ -341,12 +365,10 @@ class DesktopPlayer(
                 startRampLocked()
                 return true
             }
-            val targetStretch = pitch / tempo
-            if (abs(targetStretch - bufferStretch) <= 0.002f) {
-                advance = pitch.toDouble()
-                return true
-            }
-            return false
+            if (abs(tempo - pitch) > 0.002f) return baked == (tempo to pitch)
+            if (baked != null) return false
+            advance = pitch.toDouble()
+            return true
         }
     }
 
@@ -374,6 +396,8 @@ class DesktopPlayer(
             playing = false
             buffer = null
             bufferStretch = 1f
+            baked = null
+            preparing = false
             currentSongId = null
             rampJob?.cancel()
             lock.notifyAll()
@@ -395,6 +419,7 @@ class DesktopPlayer(
         rampJob?.cancel()
         rampJob = scope.launch {
             repeat(60) { i ->
+                while (!isPlaying()) delay(200)
                 delay(45_000L / 60)
                 val fraction = (i + 1) / 60f
                 synchronized(lock) {
@@ -472,8 +497,8 @@ class DesktopPlayer(
 
             val chunkNs = framesToWrite.toLong() * 1000000000L / sampleRate.toLong()
             val t0 = System.nanoTime()
-            writeToLine(chunk, framesToWrite)
-            val remainingNs = chunkNs - (System.nanoTime() - t0)
+            val written = writeToLine(chunk, framesToWrite)
+            val remainingNs = if (written) 0L else chunkNs - (System.nanoTime() - t0)
             if (remainingNs > 0) {
                 try {
                     Thread.sleep(remainingNs / 1000000, (remainingNs % 1000000).toInt())
@@ -491,20 +516,22 @@ class DesktopPlayer(
         val eqProcessor = eq
         val gain = loudnessGain
         var out = 0
-        var idx = bufferIndex.toDouble()
+        var idx = bufferIndex.toDouble() + if (advance == 1.0) 0.0 else fraction
         var written = 0
         val maxFrames = chunk.size / channels
+
+        val exact = abs(advance - 1.0) < 1e-6 && idx == idx.toInt().toDouble()
+        val sinc = if (exact) null else interpolatorFor(advance)
 
         for (f in 0 until maxFrames) {
             val i0 = idx.toInt()
             if (i0 >= frames - 1) break
-            val frac = (idx - i0).toFloat()
-            val i1 = i0 + 1
-            for (c in 0 until channels) {
-                val a = buf[i0 * channels + c]
-                val b = buf[i1 * channels + c]
-                chunk[out++] = (a + (b - a) * frac) * gain
+            if (sinc == null) {
+                for (c in 0 until channels) chunk[out + c] = buf[i0 * channels + c] * gain
+            } else {
+                sinc.read(buf, channels, idx, chunk, out, gain)
             }
+            out += channels
             idx += advance
             written++
         }
@@ -515,7 +542,14 @@ class DesktopPlayer(
             for (i in 0 until written * channels) chunk[i] *= v
         }
         bufferIndex = idx.toLong()
+        fraction = idx - bufferIndex
         return written
+    }
+
+    private fun interpolatorFor(step: Double): SincInterpolator {
+        val current = interpolator
+        if (current != null && abs(current.cutoff - SincInterpolator.cutoffFor(step)) < 0.01) return current
+        return SincInterpolator(step).also { interpolator = it }
     }
 
     private fun updateFadeLocked() {
@@ -550,7 +584,7 @@ class DesktopPlayer(
                 } catch (_: Exception) {
                     AudioSystem.getSourceDataLine(format)
                 }
-                l.open(format, 4096)
+                l.open(format, 4096 * channels * 2)
                 l.start()
                 synchronized(lock) {
                     line = l
@@ -562,7 +596,7 @@ class DesktopPlayer(
             var i = 0
             val n = frames * channels
             while (i < n) {
-                val s = (chunk[i] * 32767f).toInt().coerceIn(-32768, 32767)
+                val s = (limit(chunk[i]) * 32767f).toInt().coerceIn(-32768, 32767)
                 bytes[b++] = (s and 0xFF).toByte()
                 bytes[b++] = ((s shr 8) and 0xFF).toByte()
                 i++
@@ -574,6 +608,12 @@ class DesktopPlayer(
             Logger.warn(TAG, "Audio output unavailable: ${e.message}")
             return false
         }
+    }
+
+    private fun limit(value: Float): Float {
+        val magnitude = abs(value)
+        if (magnitude <= 0.95f) return value
+        return Math.copySign(0.95f + 0.05f * tanh((magnitude - 0.95f) / 0.05f), value)
     }
 
     private fun stopLine() {

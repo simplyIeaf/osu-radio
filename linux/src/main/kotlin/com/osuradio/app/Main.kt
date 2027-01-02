@@ -1,5 +1,7 @@
 package com.osuradio.app
 
+import com.osuradio.app.ui.screens.LoadingScreen
+import com.osuradio.app.ui.components.AppBackground
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -122,7 +124,17 @@ fun main() {
                 CompositionLocalProvider(
                     LocalDensity provides Density(density.density * uiScale, density.fontScale * uiScale)
                 ) {
-                    MainApp(viewModel = viewModel)
+                    val isLoading by viewModel.isLoading.collectAsState()
+                    val loadingMessage by viewModel.loadingMessage.collectAsState()
+                    val loadingProgress by viewModel.loadingProgress.collectAsState()
+                    if (isLoading) {
+                        LoadingScreen(message = loadingMessage, progress = loadingProgress)
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AppBackground()
+                            MainApp(viewModel = viewModel)
+                        }
+                    }
                 }
             }
         }
@@ -272,7 +284,8 @@ fun MainApp(viewModel: MainViewModel) {
         } else {
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 contentWindowInsets = WindowInsets(0.dp)
             ) { innerPadding ->
                 Row(

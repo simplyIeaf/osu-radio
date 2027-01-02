@@ -74,11 +74,7 @@ fun SongSlot(
                 scaleY = scale
             }
             .animateContentSize(animationSpec = tween(200))
-            .background(
-                color = containerColor,
-                shape = RoundedCornerShape(10.dp)
-            )
-            .clip(RoundedCornerShape(10.dp))
+            .osuCard(shape = RoundedCornerShape(10.dp), fill = containerColor)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onSlotClick() },

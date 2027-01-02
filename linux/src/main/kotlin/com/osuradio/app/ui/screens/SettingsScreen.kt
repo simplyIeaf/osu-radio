@@ -1,6 +1,13 @@
 package com.osuradio.app.ui.screens
 
 import com.osuradio.app.audio.AudioDevices
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -34,6 +41,7 @@ import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,12 +54,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -108,6 +113,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val tabs = listOf(
         SettingsTabSpec("General", Icons.Filled.Settings),
         SettingsTabSpec("Audio", Icons.Filled.Equalizer),
+        SettingsTabSpec("Advanced", Icons.Filled.Tune),
         SettingsTabSpec("About", Icons.Filled.Info)
     )
 
@@ -116,33 +122,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             title = "Settings",
             subtitle = "Customize your experience"
         )
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            indicator = {
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(selectedTab),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                    text = {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
+        SettingsTabs(tabs = tabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
         Box(modifier = Modifier.weight(1f)) {
             AnimatedContent(
                 targetState = selectedTab,
@@ -177,7 +157,8 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 when (tab) {
                     0 -> GeneralSettingsTab(viewModel)
                     1 -> AudioSettingsTab(viewModel)
-                    2 -> AboutTab()
+                    2 -> AdvancedSettingsTab(viewModel)
+                    3 -> AboutTab()
                 }
             }
         }
@@ -185,8 +166,57 @@ fun SettingsScreen(viewModel: MainViewModel) {
 }
 
 @Composable
+private fun SettingsTabs(tabs: List<SettingsTabSpec>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            val tabWidth = maxWidth / tabs.size
+            val indicatorWidth = tabWidth * 0.86f
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIndex + (tabWidth - indicatorWidth) / 2,
+                label = "settings_indicator"
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { index, tab ->
+                    val selected = index == selectedIndex
+                    val color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(66.dp)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) }),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = color,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = indicatorOffset)
+                    .width(indicatorWidth)
+                    .height(3.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    }
+}
+
+@Composable
 private fun GeneralSettingsTab(viewModel: MainViewModel) {
     val settings = viewModel.settings.collectAsState()
+    val scope = rememberCoroutineScope()
 
     val animationLabels = mapOf(
         AnimationStyle.SLIDE to "Slide",
@@ -196,7 +226,7 @@ private fun GeneralSettingsTab(viewModel: MainViewModel) {
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -254,7 +284,6 @@ private fun GeneralSettingsTab(viewModel: MainViewModel) {
                 Spacer(modifier = Modifier.height(4.dp))
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 var pendingScale by remember { mutableFloatStateOf(settings.value.uiScale) }
-                val scope = rememberCoroutineScope()
                 var applyJob by remember { mutableStateOf<Job?>(null) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -347,7 +376,7 @@ private fun AudioSettingsTab(viewModel: MainViewModel) {
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -492,7 +521,7 @@ private fun AudioSettingsTab(viewModel: MainViewModel) {
 private fun AboutTab() {
     val uriHandler = LocalUriHandler.current
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -504,7 +533,7 @@ private fun AboutTab() {
                     Text("Version", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text(BuildConfig.APP_VERSION, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.surfaceVariant)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -525,24 +554,62 @@ private fun AboutTab() {
     }
 }
 
+@Composable
+private fun AdvancedSettingsTab(viewModel: MainViewModel) {
+    val settings = viewModel.settings.collectAsState()
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            SettingsCard(title = "Discord") {
+                SettingsToggle(
+                    title    = "Rich Presence",
+                    subtitle = "Shows the song you are listening to",
+                    checked  = settings.value.discordRichPresence,
+                    onChange = { viewModel.updateSettings(settings.value.copy(discordRichPresence = it)) }
+                )
+            }
+        }
+    }
+}
+
 // ── Reusable composables ──────────────────────────────────────────────────────
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text   = title,
-                style  = MaterialTheme.typography.titleMedium,
+                style  = MaterialTheme.typography.titleLarge,
                 color  = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.weight(1f)
             )
-            content()
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Minimize" else "Expand",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                content()
+            }
         }
     }
 }
@@ -632,7 +699,7 @@ private fun SettingsDropdown(
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             options.forEach { option ->
                 DropdownMenuItem(

@@ -1,5 +1,10 @@
 package com.leaf.osuradio
 
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBar
+import androidx.compose.ui.graphics.Color
+import com.leaf.osuradio.ui.components.AppBackground
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -41,9 +46,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -70,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.leaf.osuradio.data.AnimationStyle
+import com.leaf.osuradio.discord.DiscordSocialSdk
 import com.leaf.osuradio.data.Playlist
 import com.leaf.osuradio.ui.components.MiniPlayer
 import com.leaf.osuradio.ui.screens.DownloadScreen
@@ -109,8 +112,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        DiscordSocialSdk.initialize(this)
 
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) handleIncomingIntent(intent)
 
         setContent {
             val settings = viewModel.settings.collectAsState()
@@ -134,7 +138,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        viewModel.bindMusicService(this)
+        viewModel.bindMusicService()
         permissionLauncher.launch(permissions)
     }
 
@@ -184,11 +188,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
     }
-
-    override fun onDestroy() {
-        viewModel.unbindMusicService(this)
-        super.onDestroy()
-    }
 }
 
 data class NavTab(val label: String, val icon: ImageVector)
@@ -201,6 +200,7 @@ fun MainApp(
 ) {
     val isLoading = viewModel.isLoading.collectAsState()
     val loadingMessage = viewModel.loadingMessage.collectAsState()
+    val loadingProgress = viewModel.loadingProgress.collectAsState()
     val currentSong = viewModel.currentSong.collectAsState()
     val isPlaying = viewModel.isPlaying.collectAsState()
     val currentPositionMs = viewModel.currentPositionMs.collectAsState()
@@ -211,7 +211,7 @@ fun MainApp(
     val updateFailed = viewModel.updateFailed.collectAsState()
 
     var showPlayer by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(viewModel.settings.value.lastTab) }
+    var selectedTab by remember { mutableIntStateOf(0) }
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -260,10 +260,6 @@ fun MainApp(
         }
     }
 
-    LaunchedEffect(isLoading.value) {
-        if (!isLoading.value) selectedTab = viewModel.settings.value.lastTab
-    }
-
     androidx.activity.compose.BackHandler(enabled = showPlayer) {
         showPlayer = false
     }
@@ -273,7 +269,7 @@ fun MainApp(
     }
 
     if (isLoading.value) {
-        LoadingScreen(message = loadingMessage.value)
+        LoadingScreen(message = loadingMessage.value, progress = loadingProgress.value)
         return
     }
 
@@ -326,6 +322,7 @@ fun MainApp(
             )
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                AppBackground()
                 val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
                 if (isTablet) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -339,7 +336,6 @@ fun MainApp(
                                         selected = selectedTab == index,
                                         onClick = {
                                             selectedTab = index
-                                            viewModel.setLastTab(index)
                                         },
                                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                                         label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -427,7 +423,6 @@ fun MainApp(
                                             selected = selectedTab == index,
                                             onClick = {
                                                 selectedTab = index
-                                                viewModel.setLastTab(index)
                                             },
                                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                                             label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
@@ -443,7 +438,8 @@ fun MainApp(
                                 }
                             }
                         },
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onBackground
                     ) { innerPadding ->
                         Box(
                             modifier = Modifier

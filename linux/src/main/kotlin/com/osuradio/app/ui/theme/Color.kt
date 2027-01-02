@@ -8,7 +8,8 @@ val OsuPinkLight = Color(0xFFFFAACC)
 
 val DarkBackground = Color(0xFF000000)
 val DarkSurface = Color(0xFF0E0E0E)
-val DarkCard = Color(0xFF0C0C0C)
+val DarkCard = Color(0xFF000000)
+val DarkPopup = Color(0xFF0C0C0C)
 val DarkCardAlt = Color(0xFF0A0A0A)
 
 val LightBackground = Color(0xFFF5F5F5)

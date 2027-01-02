@@ -1,5 +1,9 @@
 package com.leaf.osuradio.service
 
+import com.leaf.osuradio.utils.ConfigManager
+import androidx.media3.session.SessionResult
+import androidx.media3.session.SessionCommand
+import android.os.Bundle
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -36,12 +40,15 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.leaf.osuradio.MainActivity
 import com.leaf.osuradio.R
+import com.leaf.osuradio.audio.ModRenderersFactory
 import com.leaf.osuradio.data.AudioTransition
 import com.leaf.osuradio.data.EqualizerSettings
 import com.leaf.osuradio.data.ModSettings
 import com.leaf.osuradio.data.RepeatMode
 import com.leaf.osuradio.data.Song
 import com.leaf.osuradio.data.SongMod
+import com.leaf.osuradio.discord.DiscordRichPresence
+import com.leaf.osuradio.discord.PresenceTrack
 import com.leaf.osuradio.utils.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,14 +80,20 @@ class MusicService : MediaLibraryService() {
     // ── Headphone reconnect tracking ───────────────────────────────────────────
     private var wasPlayingBeforeUnplug = false
 
+    private var richPresence: DiscordRichPresence? = null
+
     // ── Songs catalogue for Android Auto browsing ──────────────────────────────
     var allSongs: List<Song> = emptyList()
+
+    var onModesChanged: (() -> Unit)? = null
 
     // ── Android Auto library IDs ───────────────────────────────────────────────
     companion object {
         private const val ROOT_ID  = "root"
         private const val SONGS_ID = "songs"
         private const val NOTIFICATION_CHANNEL_ID = "osu_radio_playback"
+        private const val ACTION_SHUFFLE = "com.leaf.osuradio.SHUFFLE"
+        private const val ACTION_REPEAT = "com.leaf.osuradio.REPEAT"
     }
 
     inner class LocalBinder : Binder() {
@@ -119,6 +132,22 @@ class MusicService : MediaLibraryService() {
     // ── Player listener ───────────────────────────────────────────────────────
 
     private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_PLAYBACK_PARAMETERS_CHANGED
+                )
+            ) {
+                updateRichPresence()
+                savePlaybackPosition()
+            }
+        }
+
         /**
          * Audio session ID changes after the audio renderer is initialized.
          * Create / recreate audio effects here to bind them to the correct session.
@@ -141,6 +170,34 @@ class MusicService : MediaLibraryService() {
                     .setIsPlayable(false)
                     .build()
             ).build()
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                .buildUpon()
+                .add(SessionCommand(ACTION_SHUFFLE, Bundle.EMPTY))
+                .add(SessionCommand(ACTION_REPEAT, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .setCustomLayout(modeButtons())
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                ACTION_SHUFFLE -> toggleShuffleFromControls()
+                ACTION_REPEAT -> toggleRepeatFromControls()
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -218,8 +275,8 @@ class MusicService : MediaLibraryService() {
                 .setUsage(C.USAGE_MEDIA)
                 .build()
 
-            val renderersFactory = DefaultRenderersFactory(this)
-                .setEnableAudioFloatOutput(true)
+            val renderersFactory = ModRenderersFactory(this)
+                .setEnableAudioFloatOutput(false)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
 
             player = ExoPlayer.Builder(this, renderersFactory)
@@ -230,17 +287,16 @@ class MusicService : MediaLibraryService() {
 
             player.repeatMode = Player.REPEAT_MODE_OFF
             // Hand audio decode off to DSP co-processor when idle → better battery life
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .setAudioOffloadPreferences(
-                    TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                        .setAudioOffloadMode(
-                            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-                        )
-                        .build()
-                )
-                .build()
+            setAudioOffload(true)
             player.addListener(playerListener)
+            scope.launch {
+                while (true) {
+                    delay(2_000L)
+                    if (player.isPlaying) savePlaybackPosition()
+                }
+            }
+
+            richPresence = DiscordRichPresence(this, scope)
 
             val activityIntent = Intent(this, MainActivity::class.java)
             sessionActivityPendingIntent = PendingIntent.getActivity(
@@ -253,9 +309,10 @@ class MusicService : MediaLibraryService() {
                 .build()
 
             val notificationProvider = PlaybackNotificationProvider(this, NOTIFICATION_CHANNEL_ID).apply {
-                setSmallIcon(R.mipmap.ic_launcher)
+                setSmallIcon(R.drawable.ic_notification)
             }
             setMediaNotificationProvider(notificationProvider)
+            mediaLibrarySession?.let { addSession(it) }
 
             // Register headphone receivers
             createForegroundChannel()
@@ -271,6 +328,48 @@ class MusicService : MediaLibraryService() {
                 player.release()
             }
         }
+    }
+
+    fun setDiscordRichPresenceEnabled(enabled: Boolean) {
+        richPresence?.setEnabled(enabled)
+        if (enabled) updateRichPresence()
+    }
+
+    private fun updateRichPresence() {
+        val presence = richPresence ?: return
+        val item = player.currentMediaItem
+        val path = item?.localConfiguration?.uri?.path
+        val active = player.playWhenReady &&
+            player.playbackState != Player.STATE_IDLE &&
+            player.playbackState != Player.STATE_ENDED &&
+            player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        val folder = path?.let { File(it).parentFile }
+        if (!active || item == null || folder == null) {
+            presence.update(null)
+            return
+        }
+        val speed = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
+        val start = System.currentTimeMillis() - (player.currentPosition / speed).toLong()
+        val duration = player.duration
+        presence.update(
+            PresenceTrack(
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                startMs = start,
+                endMs = if (duration != C.TIME_UNSET && duration > 0L) start + (duration / speed).toLong() else null,
+                durationMs = if (duration != C.TIME_UNSET) duration else 0L,
+                folder = folder
+            )
+        )
+    }
+
+    private fun savePlaybackPosition() {
+        val item = player.currentMediaItem ?: return
+        getSharedPreferences("osu_radio_playback", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_song_id", item.mediaId)
+            .putLong("last_position_ms", player.currentPosition.coerceAtLeast(0L))
+            .apply()
     }
 
     // ── onBind: return session binder for media controllers, local binder otherwise ──
@@ -339,6 +438,60 @@ class MusicService : MediaLibraryService() {
     fun seekTo(ms: Long) { player.seekTo(ms) }
 
     fun setShuffleMode(enabled: Boolean) { player.shuffleModeEnabled = enabled }
+    @OptIn(UnstableApi::class)
+    private fun modeButtons(): ImmutableList<CommandButton> {
+        val settings = ConfigManager.getSettings()
+        val shuffle = CommandButton.Builder(
+            if (settings.shuffle) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF
+        )
+            .setSessionCommand(SessionCommand(ACTION_SHUFFLE, Bundle.EMPTY))
+            .setDisplayName(if (settings.shuffle) "Shuffle on" else "Shuffle off")
+            .build()
+        val repeat = CommandButton.Builder(
+            when (settings.repeat) {
+                RepeatMode.NONE -> CommandButton.ICON_REPEAT_OFF
+                RepeatMode.ALL -> CommandButton.ICON_REPEAT_ALL
+                RepeatMode.ONE -> CommandButton.ICON_REPEAT_ONE
+            }
+        )
+            .setSessionCommand(SessionCommand(ACTION_REPEAT, Bundle.EMPTY))
+            .setDisplayName("Repeat")
+            .build()
+        return ImmutableList.of(shuffle, repeat)
+    }
+
+    @OptIn(UnstableApi::class)
+    fun refreshModeButtons() {
+        mediaLibrarySession?.setCustomLayout(modeButtons())
+    }
+
+    private fun toggleShuffleFromControls() {
+        val settings = ConfigManager.getSettings()
+        val enabled = !settings.shuffle
+        if (enabled && allSongs.isNotEmpty()) {
+            val currentId = player.currentMediaItem?.mediaId
+            val current = allSongs.filter { it.id == currentId }
+            val reshuffled = current + allSongs.filter { it.id != currentId }.shuffled()
+            setQueuePreservingPosition(reshuffled, 0, player.currentPosition)
+        }
+        ConfigManager.saveSettings(settings.copy(shuffle = enabled))
+        refreshModeButtons()
+        onModesChanged?.invoke()
+    }
+
+    private fun toggleRepeatFromControls() {
+        val settings = ConfigManager.getSettings()
+        val next = when (settings.repeat) {
+            RepeatMode.NONE -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.NONE
+        }
+        setRepeatMode(next)
+        ConfigManager.saveSettings(settings.copy(repeat = next))
+        refreshModeButtons()
+        onModesChanged?.invoke()
+    }
+
     fun setRepeatMode(mode: RepeatMode) {
         player.repeatMode = when (mode) {
             RepeatMode.NONE -> Player.REPEAT_MODE_OFF
@@ -406,10 +559,15 @@ class MusicService : MediaLibraryService() {
 
     // ── Mods ──────────────────────────────────────────────────────────────────
 
+    var appliedMod = ModSettings()
+        private set
+
     fun applyMod(modSettings: ModSettings, currentPositionMs: Long) {
         try {
+            appliedMod = modSettings
             modRampJob?.cancel()
             val wasPlaying = player.isPlaying
+            setAudioOffload(modSettings.activeMod == SongMod.NONE)
             when (modSettings.activeMod) {
                 SongMod.WIND_UP   -> startModRamp(1.0f, 1.8f, 45_000L)
                 SongMod.WIND_DOWN -> startModRamp(1.0f, 0.6f, 45_000L)
@@ -425,10 +583,27 @@ class MusicService : MediaLibraryService() {
         }
     }
 
+    private fun setAudioOffload(enabled: Boolean) {
+        val mode = if (enabled) {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setAudioOffloadPreferences(
+                TrackSelectionParameters.AudioOffloadPreferences.Builder()
+                    .setAudioOffloadMode(mode)
+                    .build()
+            )
+            .build()
+    }
+
     private fun startModRamp(startSpeed: Float, endSpeed: Float, durationMs: Long) {
         player.setPlaybackParameters(PlaybackParameters(startSpeed, startSpeed))
         modRampJob = scope.launch {
             repeat(60) { i ->
+                while (!player.isPlaying) delay(200)
                 delay(durationMs / 60)
                 val fraction = (i + 1) / 60f
                 val speed = startSpeed + (endSpeed - startSpeed) * fraction
@@ -506,13 +681,17 @@ class MusicService : MediaLibraryService() {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if (::player.isInitialized) savePlaybackPosition()
         stopForeground(STOP_FOREGROUND_REMOVE)
         mediaLibrarySession?.player?.pause()
         stopSelf()
     }
 
     override fun onDestroy() {
+        if (mediaLibrarySession != null) savePlaybackPosition()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        richPresence?.shutdown()
+        richPresence = null
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(headsetReceiver) } catch (_: Exception) {}
         equalizer?.release()
@@ -572,6 +751,11 @@ private class PlaybackNotificationProvider(
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
                 .setDisplayName("Next")
                 .build()
-        )
+        ).let { transport ->
+            ImmutableList.builder<CommandButton>()
+                .addAll(transport)
+                .addAll(mediaButtonPreferences.filter { it.sessionCommand != null })
+                .build()
+        }
     }
 }

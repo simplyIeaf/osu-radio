@@ -1,9 +1,16 @@
 import java.net.URI
-import java.util.Properties
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
-val versionProps = Properties().also { props ->
-    file("version.properties").inputStream().use { props.load(it) }
+val versions: Map<String, String> = buildMap {
+    var section = ""
+    file("../version.toml").forEachLine { raw ->
+        val line = raw.substringBefore('#').trim()
+        if (line.startsWith("[")) {
+            section = line.removeSurrounding("[", "]")
+        } else if ('=' in line) {
+            put("$section.${line.substringBefore('=').trim()}", line.substringAfter('=').trim().removeSurrounding("\""))
+        }
+    }
 }
 
 plugins {
@@ -13,22 +20,55 @@ plugins {
 }
 
 group = "com.osuradio.app"
-version = versionProps["VERSION_NAME"].toString()
+version = versions.getValue("linux.version")
 
-val appVersion: String = versionProps["APP_VERSION"].toString()
+val generateBuildConfig = tasks.register("generateBuildConfig") {
+    val appVersion = versions.getValue("linux.version")
+    val discordAppId = versions.getValue("discord.app_id")
+    val outputDir = layout.buildDirectory.dir("generated/buildconfig")
+    inputs.property("appVersion", appVersion)
+    inputs.property("discordAppId", discordAppId)
+    outputs.dir(outputDir)
+    doLast {
+        val target = outputDir.get().file("com/osuradio/app/BuildConfig.kt").asFile
+        target.parentFile.mkdirs()
+        target.writeText(
+            """
+            package com.osuradio.app
+
+            object BuildConfig {
+                const val APP_VERSION: String = "$appVersion"
+                const val VERSION_NAME: String = "$appVersion"
+                const val DISCORD_APP_ID: String = "$discordAppId"
+            }
+            """.trimIndent() + "\n"
+        )
+    }
+}
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.main {
+        kotlin.srcDir(generateBuildConfig)
+    }
 }
 
 compose.desktop {
     application {
         mainClass = "com.osuradio.app.MainKt"
+        jvmArgs += listOf(
+            "-Xms64m",
+            "-XX:MaxRAMPercentage=100",
+            "-XX:MaxMetaspaceSize=192m",
+            "-XX:+UseSerialGC",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=30"
+        )
 
         nativeDistributions {
             targetFormats(TargetFormat.AppImage, TargetFormat.Deb)
             packageName = "osu-radio"
-            packageVersion = versionProps["VERSION_NAME"].toString()
+            packageVersion = versions.getValue("linux.version")
             description = "Music player that lets you play osu! beatmap songs"
             vendor = "simplyIeaf"
             licenseFile = rootProject.file("../LICENSE")

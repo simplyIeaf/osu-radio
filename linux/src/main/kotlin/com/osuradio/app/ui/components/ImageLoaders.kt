@@ -9,28 +9,72 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.jetbrains.skia.FilterMipmap
+import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.Image
+import org.jetbrains.skia.MipmapMode
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 private val imageCache = object {
     private val lock = Any()
     private val map = LinkedHashMap<String, ImageBitmap>(0, 0.75f, true)
-    private val MAX_ENTRIES = 512
+    private val maxBytes = 96L * 1024 * 1024
+    private var totalBytes = 0L
 
-    fun get(key: String): ImageBitmap? = synchronized(lock) {
-        map[key]?.also { map.remove(key); map[key] = it }
-    }
+    private fun sizeOf(bitmap: ImageBitmap): Long = bitmap.width.toLong() * bitmap.height * 4
+
+    fun get(key: String): ImageBitmap? = synchronized(lock) { map[key] }
 
     fun put(key: String, bitmap: ImageBitmap) = synchronized(lock) {
-        map[key] = bitmap
-        while (map.size > MAX_ENTRIES) {
-            val oldest = map.entries.iterator().next().key
-            map.remove(oldest)
+        map.put(key, bitmap)?.let { totalBytes -= sizeOf(it) }
+        totalBytes += sizeOf(bitmap)
+        val iterator = map.entries.iterator()
+        while (totalBytes > maxBytes && map.size > 1 && iterator.hasNext()) {
+            totalBytes -= sizeOf(iterator.next().value)
+            iterator.remove()
         }
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private val imageDispatcher = Dispatchers.IO.limitedParallelism(4)
+
+private fun decodeScaled(bytes: ByteArray, targetSize: Int): ImageBitmap {
+    val source = Image.makeFromEncoded(bytes)
+    try {
+        val scale = targetSize.toFloat() / minOf(source.width, source.height)
+        if (scale >= 1f) return source.toComposeImageBitmap()
+        val width = (source.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (source.height * scale).roundToInt().coerceAtLeast(1)
+        val surface = Surface.makeRasterN32Premul(width, height)
+        try {
+            surface.canvas.drawImageRect(
+                source,
+                Rect.makeWH(source.width.toFloat(), source.height.toFloat()),
+                Rect.makeWH(width.toFloat(), height.toFloat()),
+                FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR),
+                null,
+                true
+            )
+            val scaled = surface.makeImageSnapshot()
+            try {
+                return scaled.toComposeImageBitmap()
+            } finally {
+                scaled.close()
+            }
+        } finally {
+            surface.close()
+        }
+    } finally {
+        source.close()
     }
 }
 
@@ -43,8 +87,9 @@ private val imageClient: OkHttpClient by lazy {
 
 private fun isRemoteUrl(model: String): Boolean = model.startsWith("http://") || model.startsWith("https://")
 
-private fun loadImageBitmap(model: String): ImageBitmap? {
-    imageCache.get(model)?.let { return it }
+private fun loadImageBitmap(model: String, targetSize: Int): ImageBitmap? {
+    val key = "$targetSize:$model"
+    imageCache.get(key)?.let { return it }
     val bytes = when {
         isRemoteUrl(model) -> runCatching {
             val request = Request.Builder().url(model).build()
@@ -52,8 +97,8 @@ private fun loadImageBitmap(model: String): ImageBitmap? {
         }.getOrNull()
         else -> runCatching { File(model).readBytes() }.getOrNull()
     }
-    val bitmap = bytes?.let { runCatching { Image.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
-    if (bitmap != null) imageCache.put(model, bitmap)
+    val bitmap = bytes?.let { runCatching { decodeScaled(it, targetSize) }.getOrNull() }
+    if (bitmap != null) imageCache.put(key, bitmap)
     return bitmap
 }
 
@@ -67,11 +112,12 @@ fun OsuImage(
     model: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Fit
+    contentScale: ContentScale = ContentScale.Fit,
+    targetSize: Int = 256
 ) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, model) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, model, targetSize) {
         value = if (model != null) {
-            withContext(Dispatchers.IO) { loadImageBitmap(model) }
+            withContext(imageDispatcher) { loadImageBitmap(model, targetSize) }
         } else null
     }
     if (bitmap != null) {
@@ -82,4 +128,8 @@ fun OsuImage(
             modifier = modifier
         )
     }
+}
+
+internal fun preloadImage(model: String) {
+    loadImageBitmap(model, 256)
 }

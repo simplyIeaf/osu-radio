@@ -29,7 +29,7 @@ object AudioConverter {
     private fun toMp3(input: File): File? {
         val mp3 = File(input.parentFile, input.nameWithoutExtension + ".mp3")
         if (mp3.exists()) mp3.delete()
-        val ffmpegPath = bundledFfmpeg()?.absolutePath ?: "ffmpeg"
+        val ffmpegPath = ffmpegPath()
         return try {
             val process = ProcessBuilder(
                 ffmpegPath, "-y", "-loglevel", "error",
@@ -49,6 +49,9 @@ object AudioConverter {
         }
     }
 
+    fun ffmpegPath(): String = bundledFfmpeg()?.absolutePath ?: "ffmpeg"
+
+    @Synchronized
     private fun bundledFfmpeg(): File? {
         val target = File(AppPaths.cacheDir(), "ffmpeg")
         if (target.isFile && target.canExecute()) return target

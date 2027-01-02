@@ -3,6 +3,7 @@ package com.osuradio.app.utils
 import com.osuradio.app.audio.AudioConverter
 import com.osuradio.app.audio.AudioDecoder
 import com.osuradio.app.data.Song
+import com.osuradio.app.discord.BeatmapArt
 import java.io.File
 import java.util.UUID
 
@@ -71,6 +72,12 @@ object SongScanner {
 
         val outputFolder = File(outputSongsDir, folder.name)
         outputFolder.mkdirs()
+        BeatmapArt.remember(
+            outputFolder,
+            folder.listFiles()
+                ?.filter { it.extension.equals("osu", ignoreCase = true) }
+                ?.firstNotNullOfOrNull { BeatmapArt.setIdFrom(it.readText()) }
+        )
 
         val destAudio = File(outputFolder, audioFile.name)
         if (!destAudio.exists()) audioFile.copyTo(destAudio, overwrite = true)

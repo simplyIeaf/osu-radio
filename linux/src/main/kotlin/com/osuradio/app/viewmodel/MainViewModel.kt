@@ -1,5 +1,13 @@
 package com.osuradio.app.viewmodel
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import com.osuradio.app.ui.components.preloadImage
 import com.osuradio.app.BuildConfig
 import com.osuradio.app.audio.DesktopPlayer
 import com.osuradio.app.data.AppSettings
@@ -10,6 +18,8 @@ import com.osuradio.app.data.Playlist
 import com.osuradio.app.data.RepeatMode
 import com.osuradio.app.data.Song
 import com.osuradio.app.data.SongMod
+import com.osuradio.app.discord.DiscordRichPresence
+import com.osuradio.app.discord.PresenceTrack
 import com.osuradio.app.network.NerinyanApi
 import com.osuradio.app.utils.AppPaths
 import com.osuradio.app.utils.ConfigManager
@@ -65,6 +75,17 @@ class MainViewModel {
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _loadingMessage = MutableStateFlow("Starting osu!radio...")
+    val loadingMessage: StateFlow<String> = _loadingMessage.asStateFlow()
+
+    private val _loadingProgress = MutableStateFlow(0f)
+    val loadingProgress: StateFlow<Float> = _loadingProgress.asStateFlow()
+    private var loadingStarted = false
+
+    private val _sleepTimerEndAtMs = MutableStateFlow<Long?>(null)
+    val sleepTimerEndAtMs: StateFlow<Long?> = _sleepTimerEndAtMs.asStateFlow()
+    private var sleepTimerJob: Job? = null
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -131,6 +152,12 @@ class MainViewModel {
 
     private var prefs: Prefs? = null
 
+    private val richPresence = DiscordRichPresence(
+        scope = scope,
+        enabled = { _settings.value.discordRichPresence },
+        current = ::presenceTrack
+    )
+
     init {
         player.setListener(object : DesktopPlayer.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -156,21 +183,52 @@ class MainViewModel {
             }
         })
         startPositionUpdater()
+        richPresence.start()
+        Runtime.getRuntime().addShutdownHook(Thread { persistPlaybackState() })
     }
 
     fun release() {
         persistPlaybackState()
+        richPresence.stop()
         positionUpdaterJob?.cancel()
         downloadManager.release()
         player.release()
         scope.cancel()
     }
 
+    private fun presenceTrack(): PresenceTrack? {
+        val song = _currentSong.value ?: return null
+        if (!player.isPlaying()) return null
+        val speed = player.playbackSpeed()
+        val start = System.currentTimeMillis() - (player.currentPositionMs() / speed).toLong()
+        return PresenceTrack(
+            title = song.title,
+            artist = song.artist,
+            startMs = start,
+            endMs = if (song.duration > 0L) start + (song.duration / speed).toLong() else null,
+            durationMs = song.duration,
+            folder = File(song.folderPath)
+        )
+    }
+
     // ── Initialisation ────────────────────────────────────────────────────────
 
     fun initialize() {
-        if (!_isLoading.value) return
+        if (!_isLoading.value || loadingStarted) return
+        loadingStarted = true
         scope.launch(Dispatchers.IO) {
+            val startedAt = System.currentTimeMillis()
+            var target = 0f
+            val ticker = launch {
+                var ceiling = 0f
+                while (isActive) {
+                    val paced = (System.currentTimeMillis() - startedAt) / 5_000f
+                    ceiling = minOf(target, paced * 0.98f).coerceAtLeast(ceiling)
+                    _loadingProgress.value = ceiling
+                    delay(100L)
+                }
+            }
+            var loaded = false
             try {
                 val dataDir = AppPaths.dataDir()
                 Logger.init(dataDir)
@@ -183,10 +241,18 @@ class MainViewModel {
                     _settings.value.audioCompatibility
                 )
                 _playlists.value = ConfigManager.getPlaylists()
+                _modSettings.value = ModSettings(
+                    activeMod = SongMod.entries.firstOrNull { it.name == prefs?.getString("mod") } ?: SongMod.NONE,
+                    customSpeed = prefs?.getString("mod_speed")?.toFloatOrNull() ?: 1.0f
+                )
 
+                _loadingMessage.value = "Loading your library..."
+                target = 0.25f
                 val existingSongs = SongScanner.loadAlreadyScannedSongs()
                 val newSongs: List<Song>
                 if (_settings.value.syncWithOsuDroid) {
+                    _loadingMessage.value = "Syncing with osu!droid..."
+                    target = 0.5f
                     newSongs = SongScanner.scanAndCopySongs()
                 } else {
                     newSongs = emptyList()
@@ -205,31 +271,46 @@ class MainViewModel {
                     val lastSong = allSongs.find { it.id == lastId }
                     if (lastSong != null) {
                         restoreSongId = lastId
-                        restorePositionMs = prefs?.getLong("last_position_ms", 0L) ?: 0L
+                        val saved = prefs?.getLong("last_position_ms", 0L) ?: 0L
+                        restorePositionMs =
+                            if (lastSong.duration <= 0L || saved < lastSong.duration - 1_000L) saved else 0L
                         _currentSong.value = lastSong
                     }
                 }
                 applyRestorePosition()
-                _isLoading.value = false
-                checkAppUpdated()
-                if (_settings.value.autoCheckUpdates) checkForUpdate()
+
+                _loadingMessage.value = "Loading cover art..."
+                target = 0.65f
+                val covers = allSongs.mapNotNull { it.imagePath }.distinct().take(300)
+                var done = 0
+                covers.chunked(8).forEach { chunk ->
+                    coroutineScope {
+                        chunk.map { path -> async { preloadImage(path) } }.awaitAll()
+                    }
+                    done += chunk.size
+                    target = 0.65f + 0.3f * done / covers.size
+                }
+                _loadingMessage.value = "Preparing your player..."
+                loaded = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Logger.error(TAG, "Initialization failed", e)
-                _isLoading.value = false
             }
+            target = 1f
+            delay((5_000L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L))
+            ticker.cancelAndJoin()
+            _loadingProgress.value = 1f
+            delay(350L)
+            withContext(Dispatchers.Main) {
+                _isLoading.value = false
+                if (loaded) checkAppUpdated()
+            }
+            if (loaded && _settings.value.autoCheckUpdates) checkForUpdate()
         }
     }
 
     // ── Playback state persistence ────────────────────────────────────────────
-
-    private fun persistSongId(id: String) {
-        try {
-            prefs?.putString("last_song_id", id)
-            prefs?.putLong("last_position_ms", 0L)
-        } catch (e: Exception) {
-            Logger.error(TAG, "Failed to persist song id", e)
-        }
-    }
 
     private fun persistPlaybackState() {
         val song = _currentSong.value ?: return
@@ -246,7 +327,6 @@ class MainViewModel {
         if (_currentSong.value?.id != id) return
         val ms = restorePositionMs
         if (ms <= 0L) return
-        player.seekTo(ms)
         _currentPositionMs.value = ms
         restoreSongId = null
         restorePositionMs = 0L
@@ -263,7 +343,7 @@ class MainViewModel {
                     _currentPositionMs.value = player.currentPositionMs()
                 }
                 tick++
-                if (tick % 10 == 0 && _isPlaying.value) persistPlaybackState()
+                if (tick % 4 == 0 && _isPlaying.value) persistPlaybackState()
                 delay(500)
             }
         }
@@ -468,6 +548,8 @@ class MainViewModel {
     }
 
     private fun startSong(song: Song, startMs: Long) {
+        _currentPositionMs.value = startMs
+        persistPlaybackState()
         val mod = _modSettings.value
         if (player.isLoaded()) {
             val fadeMs = when (_settings.value.audioTransition) {
@@ -483,6 +565,24 @@ class MainViewModel {
         }
     }
 
+    fun pauseResume() = togglePlayback()
+
+    fun startSleepTimer(minutes: Int) {
+        sleepTimerJob?.cancel()
+        _sleepTimerEndAtMs.value = System.currentTimeMillis() + minutes * 60_000L
+        sleepTimerJob = scope.launch {
+            delay(minutes * 60_000L)
+            player.pause()
+            _isPlaying.value = false
+            _sleepTimerEndAtMs.value = null
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        _sleepTimerEndAtMs.value = null
+    }
+
     fun togglePlayback() {
         val song = _currentSong.value ?: return
         if (player.isLoaded()) player.pauseResume()
@@ -492,6 +592,7 @@ class MainViewModel {
     fun seekTo(positionMs: Long) {
         player.seekTo(positionMs)
         _currentPositionMs.value = positionMs
+        persistPlaybackState()
     }
 
     fun skipToNext() {
@@ -532,12 +633,15 @@ class MainViewModel {
     fun applyMod(mod: SongMod, customSpeed: Float = 1.0f) {
         val newModSettings = ModSettings(activeMod = mod, customSpeed = customSpeed)
         _modSettings.value = newModSettings
+        prefs?.putString("mod", mod.name)
+        prefs?.putString("mod_speed", customSpeed.toString())
         val song = _currentSong.value ?: return
-        val wasPlaying = player.isPlaying()
+        val wasPlaying = player.isPlaying() || player.isPreparing()
         if (!player.applyMod(newModSettings)) {
             // Restretch needed: reload the song at the same position, but only
             // start playing if it was playing before, so a paused user stays paused.
-            player.play(song, newModSettings, player.currentPositionMs(), startPlaying = wasPlaying)
+            val position = if (player.isLoaded()) player.currentPositionMs() else _currentPositionMs.value
+            player.play(song, newModSettings, position, startPlaying = wasPlaying)
         }
     }
 
